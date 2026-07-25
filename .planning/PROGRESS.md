@@ -78,8 +78,36 @@ One listing, bundle org.duski.livingglass (universal purchase), team HFAWAP3F3Z.
       screenshots (2064x2752), privacy policy URL, age rating questionnaire
       (rates 4+), content rights, and price tier Free.
 
-## <- PAUSED HERE (2026-07-23) - awaiting App Review on both platforms.
-Nothing is blocked on us. Next work is Phase 9 below, once review clears.
+## Phase 8.1: tvOS 1.0.1 — locked capture camera [IN PROGRESS 2026-07-25]
+tvOS 1.0.0 was **approved and is READY_FOR_SALE**; iOS 1.0.0 is still
+WAITING_FOR_REVIEW. Watching the live tvOS app revealed the shipped loops were
+bad: black boxes crept over the tank and the one-minute wrap ghosted.
+- [x] **Root cause** — `CameraRig.update()` *integrated* a sine into `tRadius`
+      (`+= sin(cineT*0.43)*dt*0.02`). At cineT's 0.05/s the sine's period is
+      ~292s, so across a 70s capture it never goes negative: the camera only
+      ever dollied OUT, growing the radius ~0.87 (more than double). The tank
+      shrank into a field of black room, and since the tail no longer matched
+      the head, the crossfade dissolved a small dark tank over a large one.
+- [x] **Why v1.0.0's verification missed it** — the seam check only compared
+      the wrap point, which the crossfade forces to match regardless. Measured
+      on the old nano loop: seam=2.63 (passes!) while the drift trend against
+      frame 0 climbed 64 → 95 → 123. Seam alone cannot detect this.
+- [x] **Fix** — `CameraRig.lockFrontView()`: dead-front, level, motionless.
+      Verified bit-identical camera position AND rotation between the first and
+      last frame of a full 70s run on all six scenes (Δ = 0, not merely small).
+- [x] **Two framings, assigned by tank size.** Removing the black requires
+      covering the BACK wall, which forces the camera within ~10cm of the
+      glass — big tanks carry that, an 8-gallon nano does not.
+        full-bleed  Tang Highway 150g, Reef Lagoon 75g, Amazon Community 55g
+        bordered    Blackwater 29g, Betta Oasis 10g, Nano Planted 8g
+- [x] Version bumped to 1.0.1 / build 2 (tvOS only — see RESUME.md warning).
+- [ ] Re-render all six 4K loops (~3.2h) and verify seam + drift trend.
+- [ ] Regenerate tvOS store screenshots from the new loops. **The two live
+      ones are the same image** (identical MD5) and both show the old framing.
+- [ ] Rebuild tvOS, upload, dedupe screenshots, submit 1.0.1 for review.
+
+## <- iOS 1.0.0 still awaiting App Review. Do not run the ios lane.
+Phase 9 below is the next work once 8.1 ships.
 
 ## Phase 9: WebGPU/TSL renderer migration [PLANNED — after submission]
 Plan approved: three ≥r178, single TSL codebase, WebGPURenderer with WebGL2
