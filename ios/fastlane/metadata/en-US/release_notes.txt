@@ -1,1 +1,5 @@
-First release.
+Every ambient scene has been re-rendered with a locked camera.
+
+The previous loops slowly drifted backward as they played, letting the dark room creep in around the tank and leaving a visible seam where the minute repeated. Each scene now holds one steady, hand-picked framing from the first frame to the last, so the loop repeats invisibly.
+
+The three largest tanks — Tang Highway, Reef Lagoon, and Amazon Community — are framed right up against the glass, filling the screen edge to edge with water. Blackwater Stream, Betta Oasis, and Nano Planted are composed as whole aquariums, lit in a quiet dark room.
