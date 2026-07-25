@@ -340,9 +340,28 @@ export class Engine {
     this.renderer.setAnimationLoop(null);
   }
 
-  /** Immersive close framing for ambient capture (see CameraRig.closeUp). */
-  cinematicCloseUp(fraction: number): void {
-    this.rig.closeUp(fraction);
+  /**
+   * Locked, motionless front framing for ambient capture (see
+   * CameraRig.lockFrontView for what coverDepth/overfill mean).
+   *
+   * `fit` decides which way the vertical constraint runs, and it matters
+   * because the tank is not centered on the aim point:
+   *   'contain' — the whole glass box must sit inside the frame, so the
+   *               taller half binds (used by the bordered scenes).
+   *   'cover'   — the frame must sit inside the tank, so the shorter half
+   *               binds (used by the full-bleed scenes, where overshooting
+   *               an edge would reveal the room behind the glass).
+   * `lookFrac` is the aim height as a fraction of tank height. Small tanks
+   * want a lower aim: at 0.52 an 8-gallon nano frames mostly empty midwater,
+   * because its flora all sits in the bottom third.
+   */
+  captureFrontView(coverDepth: number, overfill: number, fit: 'contain' | 'cover' = 'cover', lookFrac = 0.52): void {
+    const { floorY, height, halfW, halfD } = this.dims;
+    const midY = floorY + height * lookFrac;
+    const above = floorY + height - midY;
+    const below = midY - floorY;
+    const halfH = fit === 'contain' ? Math.max(above, below) : Math.min(above, below);
+    this.rig.lockFrontView(halfW, halfH, halfD, midY, coverDepth, overfill);
   }
 
   /** One simulation + render step. Called with real dt by tick(), or with a

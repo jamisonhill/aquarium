@@ -29,6 +29,8 @@ const FPS = Number(opt("fps", "30"));
 const SECS = Number(opt("secs", "70"));
 const OUT_DIR = opt("out", "captures");
 const URL_BASE = opt("url", "http://127.0.0.1:4174");
+// Framing override; omit to use the scene's default (src/capture/captureMode.ts).
+const VIEW = opt("view", "");
 const CROSSFADE = 10; // seconds dissolved tail→head; loop length = SECS - CROSSFADE
 const WARMUP_FRAMES = FPS * 8; // let fish spread + pipelines warm before recording
 
@@ -51,7 +53,8 @@ await page.setViewport({ width: 3840, height: 2160, deviceScaleFactor: 1 });
 page.on("console", (m) => { if (m.type() === "error") console.error("console.error:", m.text()); });
 page.on("pageerror", (e) => console.error("pageerror:", e.message));
 
-await page.goto(`${URL_BASE}/#capture=${slug}&fps=${FPS}&secs=${SECS}`, { waitUntil: "networkidle0" });
+const viewParam = VIEW ? `&view=${VIEW}` : "";
+await page.goto(`${URL_BASE}/#capture=${slug}&fps=${FPS}&secs=${SECS}${viewParam}`, { waitUntil: "networkidle0" });
 await page.waitForFunction("typeof window.__step === 'function'", { timeout: 30000 });
 const info = await page.evaluate("window.__captureInfo");
 console.log(`[${slug}] engine up:`, JSON.stringify(info));

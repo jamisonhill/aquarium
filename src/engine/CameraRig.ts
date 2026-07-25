@@ -178,12 +178,55 @@ export class CameraRig {
   }
 
   /**
-   * Pull the camera in toward the glass for an immersive, full-bleed framing
-   * (used by the ambient/tvOS capture). fraction 0 = as close as allowed,
-   * 1 = keep the current whole-tank framing.
+   * Lock a dead-front, perfectly static framing (used by the tvOS ambient
+   * capture, scripts/capture-scene.mjs).
+   *
+   * Why static: the cinematic glide *integrates* a sine into tRadius rather
+   * than oscillating it, and at cineT's 0.05/s rate the sine's full period is
+   * ~292s — so across a 70s capture it never goes negative and the camera only
+   * ever dollies OUT. v1.0.0's loops doubled their radius mid-render: the tank
+   * shrank to a small box, the dark room around it filled the frame, and the
+   * tail no longer matched the head so the seam crossfade ghosted a dark
+   * rectangle over everything. A fixed camera makes every frame's framing
+   * identical, so the loop wraps invisibly.
+   *
+   * `coverDepth` picks which plane must fill the viewport:
+   *   0 → the front pane (the whole glass box is composed in frame, with the
+   *       room visible around it — the "aquarium in a dark room" look)
+   *   1 → the back wall (nothing but water reaches the frame edges — the
+   *       full-bleed, pressed-against-the-glass look)
+   * `overfill` scales the fit: > 1 pushes in past the edges for safety margin,
+   * < 1 pulls back so the covered plane sits *inside* the frame with room
+   * around it (that's how the bordered look leaves the box fully composed).
+   *
+   * halfH is the vertical half-extent to cover around midY (the tank is not
+   * centered on midY, so the caller passes the larger of the two halves).
    */
-  closeUp(fraction: number): void {
-    this.tRadius = THREE.MathUtils.lerp(this.minR, this.tRadius, THREE.MathUtils.clamp(fraction, 0, 1));
-    this.radius = this.tRadius; // snap — capture starts immediately
+  lockFrontView(
+    halfW: number,
+    halfH: number,
+    halfD: number,
+    midY: number,
+    coverDepth = 1,
+    overfill = 1.04,
+  ): void {
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    // Distance from the camera at which the tank's extents exactly fill the
+    // frame. The tighter of the two axes wins so BOTH over-fill, never one.
+    const throwDist = Math.min(halfH / tan, halfW / (tan * this.camera.aspect)) / overfill;
+    // That distance is measured to the plane we want to cover; the camera then
+    // sits that far in front of it. Front pane is at +halfD, back wall at -halfD.
+    const coverZ = THREE.MathUtils.lerp(halfD, -halfD, THREE.MathUtils.clamp(coverDepth, 0, 1));
+    // Never push the camera through the front glass — that would clip the pane
+    // and lose the caustics/refraction that sell the shot.
+    const radius = Math.max(throwDist + coverZ, halfD * 1.06);
+
+    this.mode = 'still';
+    this.tLookAt.set(0, midY, 0);
+    this.lookAt.copy(this.tLookAt);
+    this.tTheta = this.theta = 0;        // dead front
+    this.tPhi = this.phi = Math.PI / 2;  // level — no tilt, no drift
+    this.minR = Math.min(this.minR, radius);
+    this.tRadius = this.radius = radius; // snap; capture records from frame 0
   }
 }
