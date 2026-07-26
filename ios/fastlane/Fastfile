@@ -117,6 +117,30 @@ platform :tvos do
     )
   end
 
+  desc "Submit the prepared tvOS version for review (nothing is uploaded)"
+  # The raw ASC API can no longer do this: appStoreVersionSubmissions rejects
+  # CREATE ("Allowed operation is: DELETE") since Apple replaced it with the
+  # reviewSubmissions flow. deliver speaks that flow, so submit through it —
+  # with every upload skipped, since the build, metadata, and screenshots are
+  # already in place and re-uploading screenshots would duplicate them again.
+  lane :submit do
+    deliver(
+      api_key: asc_api_key,
+      platform: "appletvos",
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: true,
+      automatic_release: true,
+      precheck_include_in_app_purchases: false,
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: false
+      },
+      force: true
+    )
+  end
+
   desc "Upload only tvOS metadata + screenshots (no binary)"
   lane :metadata do
     deliver(
