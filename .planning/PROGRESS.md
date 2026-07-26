@@ -61,10 +61,10 @@ One listing, bundle org.duski.livingglass (universal purchase), team HFAWAP3F3Z.
 - [x] **Both platforms archive successfully with signing** (Release,
       -allowProvisioningUpdates). ← PAUSED HERE — everything automated is done.
 - [x] **ASC API key resolved (2026-07-23):** no new key needed — the key created
-      2026-07-17 for the recipe book is account-wide (Key ID `ASC_KEY_ID_REDACTED`, issuer
-      `ASC_ISSUER_ID_REDACTED`, file
-      `~/.appstoreconnect/private_keys/AuthKey_ASC_KEY_ID_REDACTED.p8`). It uploads fine
-      but cannot CREATE app records — see docs/APPSTORE.md.
+      2026-07-17 for the recipe book is account-wide. Ids live in 1Password
+      (item "App Store Connect API key (Living Glass)"), not in this public
+      repo; the `.p8` stays in `~/.appstoreconnect/private_keys/`. It uploads
+      fine but cannot CREATE app records — see docs/APPSTORE.md.
 - [x] **ASC app record created** (2026-07-23, by hand in the web UI — API keys
       cannot create apps). Apple ID `6793975991`, bundle id registered as
       Universal so one record covers iOS + tvOS.

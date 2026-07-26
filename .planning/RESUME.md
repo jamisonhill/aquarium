@@ -1,6 +1,7 @@
 # Resume: Living Glass Aquarium (Virtual Aquarium)
 
-**Updated:** 2026-07-25 — **tvOS 1.0.1 submitted.** Nothing is blocked on us.
+**Paused:** 2026-07-26 — **tvOS 1.0.1 submitted 2026-07-25.** Nothing is
+blocked on us; both platforms are sitting in Apple's review queue.
 
 ## Status right now
 - **Web app live:** https://aquarium.duski.org (Cloudflare tunnel →
@@ -95,9 +96,12 @@ loops. **The 1.0.0 pair were the same image under two names** (identical MD5
 ## Release commands (tvOS)
 ```bash
 cd ios
-export ASC_KEY_ID=ASC_KEY_ID_REDACTED
-export ASC_ISSUER_ID=ASC_ISSUER_ID_REDACTED
-export ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_ASC_KEY_ID_REDACTED.p8
+# This repo is PUBLIC — the key id / issuer id are not written down here.
+# Both are in 1Password, and the .p8 itself is only ever on this machine.
+# 🔑 1Password → item "App Store Connect API key (Living Glass)"
+export ASC_KEY_ID=…            # from 1Password
+export ASC_ISSUER_ID=…         # from 1Password
+export ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
 fastlane tvos release   # build + upload binary/metadata/screenshots
 # then dedupe screenshots in ASC, then:
 fastlane tvos submit    # attaches the build and submits for review

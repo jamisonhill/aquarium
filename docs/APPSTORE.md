@@ -52,10 +52,14 @@ under the 4 GB limit; On-Demand Resources is a future optimization).
 **The ASC API key already exists** — created 2026-07-17 for the recipe book app;
 ASC keys are account-wide, so it covers this app too. Verified 2026-07-23:
 
+This repo is **public**, so the ids are not written down here.
+🔑 1Password → item "App Store Connect API key (Living Glass)". The `.p8`
+itself never leaves `~/.appstoreconnect/private_keys/` and is not in git.
+
 ```bash
-export ASC_KEY_ID=ASC_KEY_ID_REDACTED
-export ASC_ISSUER_ID=ASC_ISSUER_ID_REDACTED
-export ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_ASC_KEY_ID_REDACTED.p8
+export ASC_KEY_ID=…            # from 1Password
+export ASC_ISSUER_ID=…         # from 1Password
+export ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
 ```
 
 ⚠️ API keys can upload builds and metadata but **cannot create app records** —
