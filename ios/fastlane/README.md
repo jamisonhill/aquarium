@@ -68,6 +68,14 @@ Archive + export the tvOS app (scene loops must exist in LivingGlassTV/Videos)
 
 Upload tvOS binary + tvOS screenshots to the same record
 
+### tvos submit
+
+```sh
+[bundle exec] fastlane tvos submit
+```
+
+Submit the prepared tvOS version for review (nothing is uploaded)
+
 ### tvos metadata
 
 ```sh
