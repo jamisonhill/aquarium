@@ -101,13 +101,23 @@ bad: black boxes crept over the tank and the one-minute wrap ghosted.
         full-bleed  Tang Highway 150g, Reef Lagoon 75g, Amazon Community 55g
         bordered    Blackwater 29g, Betta Oasis 10g, Nano Planted 8g
 - [x] Version bumped to 1.0.1 / build 2 (tvOS only — see RESUME.md warning).
-- [ ] Re-render all six 4K loops (~3.2h) and verify seam + drift trend.
-- [ ] Regenerate tvOS store screenshots from the new loops. **The two live
-      ones are the same image** (identical MD5) and both show the old framing.
-- [ ] Rebuild tvOS, upload, dedupe screenshots, submit 1.0.1 for review.
+- [x] **All six 4K loops re-rendered (3.2h) and verified.** Every drift trend
+      flat, worst seam 1.95 (old broken loop: 2.63 seam but 64→95→123 drift):
+        tang 0.92 | betta 1.14 | reef 1.33 | blackwater 1.82
+        amazon 1.93 | nano 1.95
+- [x] **tvOS store screenshots regenerated** — one per scene, 3840x2160,
+      straight from the new loops. The 1.0.0 pair were **the same image under
+      two names** (identical MD5), so the live listing showed one shot twice.
+- [x] **Submitted 2026-07-25 — tvOS 1.0.1 build 2 is WAITING_FOR_REVIEW.**
+      Deduped screenshots 10 → 6 in ASC: deliver double-uploads *and* the new
+      version inherited the old duplicated pair from 1.0.0.
+- [x] Added a `tvos submit` lane — Apple retired `appStoreVersionSubmissions`
+      CREATE, so the raw API can no longer submit; deliver handles the newer
+      reviewSubmissions flow.
 
-## <- iOS 1.0.0 still awaiting App Review. Do not run the ios lane.
-Phase 9 below is the next work once 8.1 ships.
+## <- PAUSED HERE (2026-07-25) — both platforms awaiting App Review.
+tvOS 1.0.1 (fixed loops) and iOS 1.0.0 are both WAITING_FOR_REVIEW. Nothing is
+blocked on us. **Do not run the ios lane** — see RESUME.md. Phase 9 is next.
 
 ## Phase 9: WebGPU/TSL renderer migration [PLANNED — after submission]
 Plan approved: three ≥r178, single TSL codebase, WebGPURenderer with WebGL2

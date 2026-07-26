@@ -1,15 +1,19 @@
 # Resume: Living Glass Aquarium (Virtual Aquarium)
 
-**Updated:** 2026-07-25 — mid-flight on **tvOS 1.0.1**, a bug-fix release for
-the ambient scene loops.
+**Updated:** 2026-07-25 — **tvOS 1.0.1 submitted.** Nothing is blocked on us.
 
 ## Status right now
 - **Web app live:** https://aquarium.duski.org (Cloudflare tunnel →
   192.168.0.9:3023; push→CI→GHCR→Watchtower unchanged).
-- **tvOS v1.0.0 build 1 — `READY_FOR_SALE`** (approved 2026-07-23/25). This is
-  the build with the broken loops, currently live.
-- **iOS v1.0.0 build 1 — `WAITING_FOR_REVIEW`**, still queued.
+- **tvOS v1.0.1 build 2 — `WAITING_FOR_REVIEW`** (submitted 2026-07-25). The
+  re-rendered, locked-camera scene loops.
+- **tvOS v1.0.0 build 1 — `READY_FOR_SALE`**, still the live build with the
+  broken loops until 1.0.1 clears.
+- **iOS v1.0.0 build 1 — `WAITING_FOR_REVIEW`**, still queued since 07-23.
 - ASC app Apple ID `6793975991`, one record, universal purchase.
+
+## First thing on resume
+Check review status on **both** platforms — iOS 1.0.0 and tvOS 1.0.1.
 
 ## ⚠️ Do not run the iOS lane
 `MARKETING_VERSION` and `release_notes.txt` are **shared by both targets**, and
@@ -58,24 +62,46 @@ carry that; an 8-gallon nano full-bleed is half empty midwater.
 Assignment lives in `SCENE_VIEWS` in `src/capture/captureMode.ts`; the geometry
 is `CameraRig.lockFrontView` (coverDepth / overfill / fit / lookFrac).
 
+## What shipped in 1.0.1 (2026-07-25)
+All six loops re-rendered (3.2h) and verified — every drift trend flat:
+
+| Scene | View | Seam | Drift trend |
+|---|---|---|---|
+| Tang Highway | full-bleed | 0.92 | 10.92 · 14.37 · 10.12 |
+| Betta Oasis | bordered | 1.14 | 9.73 · 10.77 · 9.60 |
+| Reef Lagoon | full-bleed | 1.33 | 7.75 · 7.30 · 8.77 |
+| Blackwater Stream | bordered | 1.82 | 7.69 · 7.58 · 7.91 |
+| Amazon Community | full-bleed | 1.93 | 11.69 · 11.74 · 12.24 |
+| Nano Planted | bordered | 1.95 | 9.17 · 10.07 · 9.25 |
+| *old broken nano* | *cinematic* | *2.63* | *64 · 95 · 123* |
+
+Store screenshots regenerated, one per scene at 3840×2160, pulled from the new
+loops. **The 1.0.0 pair were the same image under two names** (identical MD5
+`8f3e5a83…`), so the live listing showed one screenshot twice.
+
 ## Next actions (in order)
-1. **Re-render all six loops** — `node scripts/capture-all.mjs --out
-   ios/LivingGlassTV/Videos` (~3.2h). Serve dist first with
-   `npx vite preview --port 4174 --host 127.0.0.1` — **the `--host` matters**,
-   vite otherwise binds IPv6-only and the capture script's 127.0.0.1 default
-   gets ECONNREFUSED.
-2. **Verify** seam + drift trend on each loop. A flat trend = locked framing.
-3. **Regenerate tvOS store screenshots from the new loops** (they are already
-   3840×2160). The two currently live are **the same image under two names**
-   (identical MD5 `8f3e5a83…`) and both show the old framing.
-4. **Ship:** `cd ios && fastlane tvos release` (env: `ASC_KEY_ID=ASC_KEY_ID_REDACTED`,
-   `ASC_ISSUER_ID=ASC_ISSUER_ID_REDACTED`,
-   `ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_ASC_KEY_ID_REDACTED.p8`) →
-   dedupe screenshots → attach the build once it finishes processing →
-   submit for review.
-5. **Phase 9 (after this ships): WebGPU/TSL renderer migration.** Three ≥r178,
-   single TSL codebase, WebGPURenderer with WebGL2 fallback, phased behind
-   `?renderer=` (1A version bump → 1B TSL parts → 1C parity flip).
+1. **Nothing until Apple responds** on either platform.
+2. **Watch the new loops on the Apple TV once 1.0.1 is live.** The camera is
+   now *completely* motionless for the full minute — all movement comes from
+   fish, plants, caustics and snow. That is what makes the wrap invisible, but
+   it is a real change in feel and worth confirming you like it.
+3. If rejected: Resolution Center → fix → bump `MARKETING_VERSION` /
+   `CURRENT_PROJECT_VERSION` in `ios/project.yml` → re-run the lane → dedupe
+   screenshots → `fastlane tvos submit`.
+4. **Phase 9: WebGPU/TSL renderer migration.** Three ≥r178, single TSL
+   codebase, WebGPURenderer with WebGL2 fallback, phased behind `?renderer=`
+   (1A version bump → 1B TSL parts → 1C parity flip).
+
+## Release commands (tvOS)
+```bash
+cd ios
+export ASC_KEY_ID=ASC_KEY_ID_REDACTED
+export ASC_ISSUER_ID=ASC_ISSUER_ID_REDACTED
+export ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_ASC_KEY_ID_REDACTED.p8
+fastlane tvos release   # build + upload binary/metadata/screenshots
+# then dedupe screenshots in ASC, then:
+fastlane tvos submit    # attaches the build and submits for review
+```
 
 ## Gotchas worth remembering (also in docs/APPSTORE.md)
 - **ASC keys cannot create app records.** The record was made by hand in the
@@ -85,7 +111,12 @@ is `CameraRig.lockFrontView` (coverDepth / overfill / fit / lookFrac).
 - **A still-processing build isn't attached** by deliver. The tvOS bundle is
   ~650MB so it always is. The platform value on a *build* is `TV_OS`.
 - **deliver uploads every screenshot twice** and `overwrite_screenshots: true`
-  does not stop it. Dedupe after every release.
+  does not stop it. Worse, a **new version inherits the previous version's
+  screenshots**, so 1.0.1 started with 10 (6 new × the dupes + the 2 stale
+  1.0.0 ones). Always audit the set in ASC before submitting.
+- **The raw ASC API can no longer submit.** `appStoreVersionSubmissions`
+  rejects CREATE ("Allowed operation is: DELETE") — Apple replaced it with the
+  reviewSubmissions flow. Use `fastlane tvos submit`, which speaks it.
 - **`build/` is gitignored** — the tvOS .ipa is ~650MB and GitHub rejects it.
 
 ## Key invariants (don't break)
