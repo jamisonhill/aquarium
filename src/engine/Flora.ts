@@ -88,19 +88,30 @@ const leafTemplate = (() => {
 // on a lathe: replaces the old 5-sided cone, whose hard facets and needle tip
 // read as plastic spikes rather than living tissue.
 function latheTemplate(radiusAt: (t: number) => number, rings = 10, sides = 10): THREE.BufferGeometry {
-  const pts: THREE.Vector2[] = [];
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings;                     // 0 base → 1 tip
-    pts.push(new THREE.Vector2(Math.max(0.0001, radiusAt(t)), t - 0.5));
-  }
+  // Uniform rings up the stalk, then extra rings packed into the last 20% on a
+  // quarter-circle spacing: the rounded tip/bulb lives there, and uniform
+  // sampling would skip straight over it and leave a pointed cone.
+  const ts: number[] = [];
+  for (let i = 0; i < rings; i++) ts.push((i / rings) * 0.8);
+  const TIP = 8;
+  for (let i = 0; i <= TIP; i++) ts.push(0.8 + 0.2 * Math.sin((i / TIP) * Math.PI / 2));
+  const pts = ts.map((t) => new THREE.Vector2(Math.max(0.0001, radiusAt(t)), t - 0.5));
   const g = new THREE.LatheGeometry(pts, sides);
   g.computeVertexNormals();
   return g;
 }
 // LPS/anemone tentacle: tapers, then swells slightly into a rounded tip.
-const tentacleTemplate = latheTemplate((t) => 0.5 * (1 - 0.55 * t) * (t > 0.85 ? Math.sqrt(Math.max(0, 1 - ((t - 0.85) / 0.15) ** 2)) : 1));
+const tentacleTemplate = latheTemplate((t) => {
+  // Slim stalk that narrows, then a bulb at the tip (torch/hammer, bubble-tip).
+  const stalk = 0.3 * (1 - 0.45 * t);
+  const bulb = t > 0.78 ? 0.36 * Math.sqrt(Math.max(0, 1 - ((t - 0.89) / 0.11) ** 2)) : 0;
+  return Math.max(t > 0.89 ? 0 : stalk, bulb);
+}, 14, 10);
 // Acropora branch: stout, gently tapering, blunt rounded tip.
-const branchTemplate = latheTemplate((t) => 0.5 * (1 - 0.35 * t) * (t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1), 12, 10);
+// Thinner than the 0.5 radius suggests: the old cone's average girth was
+// about a third of its base, and the colony should keep that delicate look.
+// Acropora tips are blunt (the growing axial corallite), not pointed.
+const branchTemplate = latheTemplate((t) => 0.26 * (1 - 0.25 * t) * (t > 0.96 ? Math.sqrt(Math.max(0, 1 - ((t - 0.96) / 0.04) ** 2)) : 1), 16, 10);
 const sphereTemplate = new THREE.SphereGeometry(0.5, 18, 12);
 const cylTemplate = new THREE.CylinderGeometry(0.5, 0.6, 1, 12, 3);
 // Brain coral: a dome with meandering grooves pressed into it (deterministic

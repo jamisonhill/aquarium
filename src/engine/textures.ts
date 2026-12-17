@@ -415,20 +415,18 @@ export function rockTexture(base = '#6a6a66'): THREE.Texture {
     ctx.beginPath(); ctx.arc(rand(0, 256), rand(0, 256), rand(1, 7), 0, Math.PI * 2); ctx.fill();
   }
   // Added detail from a local seeded RNG (never Math.random): dark pits and
-  // fine cracks — the high-frequency texture that reads as real stone.
+  // soft weathering — the varied texture that reads as real stone.
   let seed = 1337;
   const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   for (let i = 0; i < 900; i++) {
     ctx.fillStyle = `rgba(0,0,0,${0.12 + r() * 0.25})`;
     ctx.beginPath(); ctx.arc(r() * 256, r() * 256, 0.3 + r() * 1.4, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.lineWidth = 0.6;
-  for (let i = 0; i < 40; i++) {
-    ctx.strokeStyle = `rgba(0,0,0,${0.15 + r() * 0.2})`;
-    let x = r() * 256, y = r() * 256;
-    ctx.beginPath(); ctx.moveTo(x, y);
-    for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 18; y += (r() - 0.5) * 18; ctx.lineTo(x, y); }
-    ctx.stroke();
+  // Soft tonal blotches (weathering) — broad, low-contrast variation.
+  for (let i = 0; i < 60; i++) {
+    const light = r() < 0.5;
+    ctx.fillStyle = light ? `rgba(255,255,255,${0.03 + r() * 0.05})` : `rgba(0,0,0,${0.04 + r() * 0.06})`;
+    ctx.beginPath(); ctx.ellipse(r() * 256, r() * 256, 10 + r() * 30, 6 + r() * 18, r() * Math.PI, 0, Math.PI * 2); ctx.fill();
   }
   return toTexture(c, 2);
 }

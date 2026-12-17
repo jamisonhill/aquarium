@@ -73,11 +73,13 @@ export class DecorSystem {
     parent.add(this.group);
   }
 
-  private mat(opts: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-    // Textured stone/wood doubles its color map as a bump map: the painted
-    // pits and grain then catch light instead of lying flat on the surface.
-    const m = new THREE.MeshStandardMaterial({ bumpMap: opts.map ?? null, bumpScale: opts.map ? 1.2 : 0, ...opts });
-    applyUnderwater(m, { caustics: true, causticStrength: 1 });
+  // `triplanar`: texture by world position instead of UV (stone on spheres).
+  private mat({ triplanar, ...opts }: THREE.MeshStandardMaterialParameters & { triplanar?: boolean }): THREE.MeshStandardMaterial {
+    // No bump map: the rocks are spheres, and a bump map pinches into a
+    // visible starburst at their UV poles. Surface relief comes from the
+    // high-octave displacement in displace() instead.
+    const m = new THREE.MeshStandardMaterial(opts);
+    applyUnderwater(m, { caustics: true, causticStrength: 1, triplanarScale: triplanar ? 9 : 0 });
     this.materials.push(m);
     return m;
   }
@@ -211,7 +213,7 @@ export class DecorSystem {
           break;
         }
         case 'river-rocks': {
-          const rock = this.mat({ map: rockTexture('#5e5852'), roughness: 0.9 });
+          const rock = this.mat({ map: rockTexture('#5e5852'), roughness: 0.9, triplanar: true });
           for (let i = 0; i < 5; i++) {
             const r = (0.03 + Math.random() * 0.05) * scale + 0.015;
             const g = displace(new THREE.SphereGeometry(r, 48, 32), 0.25, i + 2);
@@ -225,7 +227,7 @@ export class DecorSystem {
           break;
         }
         case 'slate-stack': {
-          const slate = this.mat({ map: rockTexture('#565a60'), roughness: 0.8 });
+          const slate = this.mat({ map: rockTexture('#565a60'), roughness: 0.8, triplanar: true });
           const cx = -halfW * 0.45, cz = halfD * 0.15;
           let y = floorY;
           for (let i = 0; i < 3; i++) {
@@ -243,7 +245,7 @@ export class DecorSystem {
         }
         case 'reef-rock': {
           // A porous rock wall across the back — the reef's skeleton.
-          const rockMat = this.mat({ map: rockTexture('#6a625a'), roughness: 0.95 });
+          const rockMat = this.mat({ map: rockTexture('#6a625a'), roughness: 0.95, triplanar: true });
           for (let i = 0; i < 7; i++) {
             const r = (0.06 + Math.random() * 0.09) * scale + 0.02;
             const g = displace(new THREE.SphereGeometry(r, 64, 44), 0.45, i * 1.7 + 1);

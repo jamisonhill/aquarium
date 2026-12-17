@@ -90,20 +90,24 @@ export interface UnderwaterPatchOptions {
   vertexHook?: string;
   vertexPars?: string;     // attribute/uniform/varying declarations for the hook
   extraUniforms?: Record<string, THREE.IUniform>;
+  // Sample `map` triplanar in world space (tiles per meter) instead of by
+  // UV. For displaced spheres (rocks), whose UVs pinch into a starburst at
+  // the poles; world-space projection has no poles. Non-instanced meshes only.
+  triplanarScale?: number;
 }
 
 // Patch a built-in material (Standard/Physical/Lambert) with our underwater
 // shading. onBeforeCompile lets us splice GLSL into Three's generated shaders
 // without rewriting the whole PBR pipeline.
 export function applyUnderwater(material: THREE.Material, opts: UnderwaterPatchOptions = {}): void {
-  const { caustics = true, causticStrength = 1, vertexHook = '', vertexPars = '', extraUniforms = {} } = opts;
+  const { caustics = true, causticStrength = 1, vertexHook = '', vertexPars = '', extraUniforms = {}, triplanarScale = 0 } = opts;
 
   // CRITICAL: Three.js caches compiled programs keyed (by default) on
   // onBeforeCompile.toString(). Every call here produces a closure with
   // IDENTICAL source but different injected GLSL — without a custom cache key
   // they'd all silently share the first-compiled program (no caustics on some
   // materials, no swim/sway on others). Key on the actual injected code.
-  const variantKey = `uw|${caustics ? 1 : 0}|${causticStrength}|${vertexPars}|${vertexHook}`;
+  const variantKey = `uw|${caustics ? 1 : 0}|${causticStrength}|${triplanarScale}|${vertexPars}|${vertexHook}`;
   material.customProgramCacheKey = () => variantKey;
 
   material.onBeforeCompile = (shader) => {
@@ -124,8 +128,32 @@ export function applyUnderwater(material: THREE.Material, opts: UnderwaterPatchO
           #endif
           cwp = modelMatrix * cwp;
           vCausticWorld = cwp.xyz;
+          ${triplanarScale > 0 ? 'vTriNormal = normalize(mat3(modelMatrix) * objectNormal);' : ''}
         }`
       );
+    if (triplanarScale > 0) {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriNormal;');
+      // Blend three axis-aligned projections by how much the surface faces
+      // each axis (sharpened so the blend zones stay narrow).
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTriNormal;')
+        .replace(
+          '#include <map_fragment>',
+          /* glsl */ `
+          #ifdef USE_MAP
+          {
+            vec3 tw = pow(abs(normalize(vTriNormal)), vec3(4.0));
+            tw /= (tw.x + tw.y + tw.z);
+            vec3 tp = vCausticWorld * ${triplanarScale.toFixed(3)};
+            vec4 tri = texture2D(map, tp.zy) * tw.x + texture2D(map, tp.xz) * tw.y + texture2D(map, tp.xy) * tw.z;
+            diffuseColor *= tri;
+          }
+          #endif`
+        );
+      if (!caustics && !(vertexHook || vertexPars)) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCausticWorld;');
+      }
+    }
 
     if (caustics) {
       shader.fragmentShader = shader.fragmentShader
