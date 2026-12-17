@@ -31,6 +31,12 @@ declare global {
      *  exactly like its first (a drifting camera is what broke v1.0.0). */
     __cameraState?: () => { pos: number[]; quat: number[] };
     __captureInfo?: CaptureParams & { presetName: string; view: CaptureView };
+    // Behavior regression hooks (scripts/behavior-check.mjs): step the fish
+    // sim without rendering, respawn fish, drop food, and read back state.
+    __simStep?: (dt: number) => void;
+    __rebuildFish?: () => void;
+    __feedWorld?: (x: number, z: number) => void;
+    __simSnapshot?: () => ReturnType<Engine['simSnapshot']>;
   }
 }
 
@@ -111,4 +117,8 @@ export function bootCapture(params: CaptureParams): void {
     quat: engine.rig.camera.quaternion.toArray(),
   });
   window.__captureInfo = { ...params, presetName: preset.name, view };
+  window.__simStep = (dt: number) => engine.stepSimulation(dt);
+  window.__rebuildFish = () => engine.rebuildFish();
+  window.__feedWorld = (x: number, z: number) => engine.feedWorld(x, z);
+  window.__simSnapshot = () => engine.simSnapshot();
 }

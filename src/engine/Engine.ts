@@ -364,10 +364,13 @@ export class Engine {
     this.rig.lockFrontView(halfW, halfH, halfD, midY, coverDepth, overfill);
   }
 
-  /** One simulation + render step. Called with real dt by tick(), or with a
-   *  fixed dt by the capture driver (which needs stutter-free frame times). */
-  advance(dt: number): void {
-
+  /**
+   * The simulation half of a frame: clock, day/night, and fish behavior — no
+   * rendering. advance() calls this first; the behavior regression check
+   * (scripts/behavior-check.mjs) calls it alone so that visual code, which
+   * also draws from Math.random, can't shift the fish's random stream.
+   */
+  stepSimulation(dt: number): void {
     const t = SharedUniforms.uTime.value + dt;
     SharedUniforms.uTime.value = t;
     this.lastCycleT += dt;
@@ -379,6 +382,39 @@ export class Engine {
     this.simEnv.dayFactor = this.dayFactor;
 
     this.fish.update(dt, this.simEnv);
+  }
+
+  /** Respawn the fish for the current config (behavior check: lets the
+   *  harness reseed Math.random right before spawning). */
+  rebuildFish(): void {
+    if (this.config) this.fish.rebuild(this.config.fish, this.simEnv, this.quality.maxFish);
+  }
+
+  /** Drop food at a world-space point (behavior check: exercises feeding). */
+  feedWorld(x: number, z: number): void {
+    this.fish.feed(x, z, this.simEnv);
+  }
+
+  /** Read-only snapshot of everything that defines fish behavior: every
+   *  agent's state, plus the decor/flora inputs the sim steers around. */
+  simSnapshot(): {
+    fish: { key: string; mode: string; pos: number[]; vel: number[] }[];
+    obstacles: { pos: number[]; radius: number }[];
+    shelters: number[][];
+  } {
+    return {
+      fish: this.fish.populations.flatMap((p) =>
+        p.agents.map((a) => ({ key: a.key, mode: a.mode, pos: a.pos.toArray(), vel: a.vel.toArray() })),
+      ),
+      obstacles: this.simEnv.obstacles.map((o) => ({ pos: o.pos.toArray(), radius: o.radius })),
+      shelters: this.simEnv.shelters.map((s) => s.toArray()),
+    };
+  }
+
+  /** One simulation + render step. Called with real dt by tick(), or with a
+   *  fixed dt by the capture driver (which needs stutter-free frame times). */
+  advance(dt: number): void {
+    this.stepSimulation(dt);
     this.environment.update(this.dayFactor, this.rig.camera);
     this.rig.update(dt);
 
