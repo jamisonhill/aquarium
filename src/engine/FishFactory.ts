@@ -13,7 +13,7 @@
 
 import * as THREE from 'three';
 import type { SpeciesDef } from '../types';
-import { fishTexture } from './textures';
+import { fishTexture, finTexture, scaleBumpTexture, eyeTexture } from './textures';
 import { applyUnderwater } from './shaders';
 
 const TAU = Math.PI * 2;
@@ -73,7 +73,7 @@ const swimHook = /* glsl */ `
 
 export interface FishAsset {
   geometry: THREE.BufferGeometry;
-  materials: THREE.Material[];   // [body, fins]
+  materials: THREE.Material[];   // [body, fins, eyes] — matches the geometry groups
   uniforms: { uWaveLen: THREE.IUniform; uAmp: THREE.IUniform; uMode: THREE.IUniform };
 }
 
@@ -98,23 +98,53 @@ function buildFishAsset(sp: SpeciesDef): FishAsset {
     uMode: { value: sp.swim.mode },
   };
 
-  const map = fishTextureWithEye(sp);
-  const body = new THREE.MeshStandardMaterial({
-    map,
-    roughness: 0.42,
-    metalness: 0.55 * sp.palette.iridescence, // structural shimmer on tetras etc.
-    envMapIntensity: 0.8 + sp.palette.iridescence,
+  const irid = sp.palette.iridescence;
+  // Body: physical material so the skin can do what real fish skin does —
+  //  • iridescence: thin-film color shift on tetras, rainbowfish, tangs
+  //    (driven by the species' iridescence value instead of faking it with
+  //    metalness, which just made the fish look like chrome)
+  //  • clearcoat: the wet mucus layer — a sharp highlight over the pattern
+  //  • bumpMap: overlapping scale relief that catches light as the fish turns
+  const body = new THREE.MeshPhysicalMaterial({
+    map: fishTexture(sp.palette, sp.shape),
+    roughness: 0.5,
+    metalness: 0.2 * irid,
+    envMapIntensity: 0.8 + irid * 0.6,
+    iridescence: irid,
+    iridescenceIOR: 1.35,
+    iridescenceThicknessRange: [180, 420],
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.3,
+    bumpMap: scaleBumpTexture(),
+    bumpScale: 0.35,
   });
+
+  // Fins: a rayed membrane that thins toward the edge (alpha in the map).
+  // The faint emissive in the fin's own color stands in for translucency:
+  // light passing through a lit fin makes it glow in its own hue.
+  const finColor = new THREE.Color(sp.palette.fin);
   const fins = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(sp.palette.fin),
+    map: finTexture(sp.palette.fin),
     roughness: 0.55,
-    metalness: 0.1,
+    metalness: 0.05,
+    emissive: finColor.clone().multiplyScalar(0.12),
     transparent: true,
-    opacity: sp.palette.finOpacity,
+    opacity: Math.min(1, sp.palette.finOpacity * 1.15),
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  for (const m of [body, fins]) {
+
+  // Eyes: glossy domes. A real eye is the wettest, shiniest thing on a fish —
+  // the specular glint is most of what makes it read as alive.
+  const eyes = new THREE.MeshPhysicalMaterial({
+    map: eyeTexture(sp.palette.eyeColor ?? '#a6976c'),
+    roughness: 0.2,
+    metalness: 0.1,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  });
+
+  for (const m of [body, fins, eyes]) {
     applyUnderwater(m, {
       caustics: true,
       causticStrength: 0.7,
@@ -123,25 +153,7 @@ function buildFishAsset(sp: SpeciesDef): FishAsset {
       extraUniforms: uniforms,
     });
   }
-  return { geometry, materials: [body, fins], uniforms };
-}
-
-// Paint the species texture, then add the eye directly into the map (the UV
-// layout is deterministic, so we know exactly where the head is).
-function fishTextureWithEye(sp: SpeciesDef): THREE.Texture {
-  const tex = fishTexture(sp.palette, sp.shape);
-  const canvas = tex.image as HTMLCanvasElement;
-  const ctx = canvas.getContext('2d')!;
-  const W = canvas.width, H = canvas.height;
-  const ex = W * 0.115, ey = H * (1 - 0.62), r = H * sp.shape.eyeSize * 2.4;
-  ctx.fillStyle = '#d8d2c0';
-  ctx.beginPath(); ctx.arc(ex, ey, r * 1.25, 0, TAU); ctx.fill();
-  ctx.fillStyle = sp.palette.eyeColor ?? '#0a0a0c';
-  ctx.beginPath(); ctx.arc(ex, ey, r * 0.85, 0, TAU); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.beginPath(); ctx.arc(ex - r * 0.3, ey - r * 0.3, r * 0.28, 0, TAU); ctx.fill();
-  tex.needsUpdate = true;
-  return tex;
+  return { geometry, materials: [body, fins, eyes], uniforms };
 }
 
 // ── Body profile helpers ──
@@ -157,9 +169,16 @@ function bodyProfile(u: number, sp: SpeciesDef): number {
   return (sh.height / 2) * h;
 }
 
+// Fins are built as grids rather than single fans: rows of vertices along
+// each ray let the swim wave bend a fin smoothly instead of as one rigid
+// triangle, and give the fin texture a proper root→edge UV (v) to work with.
+const FIN_ROWS = 5;
+
 function buildFishGeometry(sp: SpeciesDef): THREE.BufferGeometry {
   const sh = sp.shape;
-  const RINGS = 22, SIDES = 12;
+  // Body resolution: enough rings for a smooth traveling wave and enough
+  // sides that the silhouette reads as round, not faceted.
+  const RINGS = 48, SIDES = 24;
   const positions: number[] = [];
   const uvs: number[] = [];
   const parts: number[] = [];
@@ -168,6 +187,8 @@ function buildFishGeometry(sp: SpeciesDef): THREE.BufferGeometry {
 
   const bodyLen = 1 - sh.tailSize;          // body occupies [tailBaseX, +0.5]
   const tailBaseX = 0.5 - bodyLen;
+  // Fish backs arch more than bellies drop — shift the section center up a touch.
+  const centerY = (u: number, hh: number) => hh * 0.12 * Math.sin(u * Math.PI);
 
   // — Body tube —
   for (let i = 0; i <= RINGS; i++) {
@@ -175,8 +196,7 @@ function buildFishGeometry(sp: SpeciesDef): THREE.BufferGeometry {
     const x = 0.5 - u * bodyLen;
     const hh = Math.max(0.004, bodyProfile(u, sp));
     const ww = hh * sh.width;
-    // Fish backs arch more than bellies drop — shift the section center up a touch.
-    const cy = hh * 0.12 * Math.sin(u * Math.PI);
+    const cy = centerY(u, hh);
     for (let j = 0; j <= SIDES; j++) {
       const th = (j / SIDES) * TAU;
       positions.push(x, cy + hh * Math.cos(th), ww * Math.sin(th));
@@ -190,88 +210,149 @@ function buildFishGeometry(sp: SpeciesDef): THREE.BufferGeometry {
       indices.push(a, b, a + 1, b, b + 1, a + 1);
     }
   }
+  const bodyIndexCount = indices.length;
 
-  const finStart = positions.length / 3;
-
-  // Helper to add a flat fin sheet from a list of 2D outline points (x, y),
-  // triangulated as a fan around the first point. `zOff` places pectorals.
-  const addFin = (
-    outline: [number, number][], part: number, zOff = 0, zTilt = 0, flutterRoot?: [number, number]
+  // Add a fin as a grid between a list of root points and a matching list of
+  // edge points (same length). `place` maps a 2D fin point to 3D (lets the
+  // pectorals sit on the flanks and tilt outward).
+  const addFinGrid = (
+    roots: [number, number][],
+    edges: [number, number][],
+    part: number,
+    place: (x: number, y: number) => [number, number, number] = (x, y) => [x, y, 0],
+    flutterRoot?: [number, number],
   ) => {
     const base = positions.length / 3;
-    for (const [x, y] of outline) {
-      positions.push(x, y, zOff + zTilt * Math.abs(x - outline[0][0]));
-      uvs.push(0.9, 0.5);
-      parts.push(part);
-      flutter.push(flutterRoot ? Math.hypot(x - flutterRoot[0], y - flutterRoot[1]) : 0);
+    const cols = roots.length;
+    for (let k = 0; k < cols; k++) {
+      for (let r = 0; r <= FIN_ROWS; r++) {
+        const t = r / FIN_ROWS;
+        const x = roots[k][0] + (edges[k][0] - roots[k][0]) * t;
+        const y = roots[k][1] + (edges[k][1] - roots[k][1]) * t;
+        positions.push(...place(x, y));
+        uvs.push(cols > 1 ? k / (cols - 1) : 0.5, t);
+        parts.push(part);
+        flutter.push(flutterRoot ? Math.hypot(x - flutterRoot[0], y - flutterRoot[1]) : 0);
+      }
     }
-    for (let k = 1; k < outline.length - 1; k++) {
-      indices.push(base, base + k, base + k + 1);
+    for (let k = 0; k < cols - 1; k++) {
+      for (let r = 0; r < FIN_ROWS; r++) {
+        const a = base + k * (FIN_ROWS + 1) + r, b = a + FIN_ROWS + 1;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
     }
   };
 
-  // — Caudal (tail) fin — a fan from the peduncle, forked by tailFork.
+  // — Caudal (tail) fin — rays fan from the peduncle, forked by tailFork.
   {
     const rootX = tailBaseX + 0.02;
     const tipX = -0.5;
     const H = sh.height * (0.55 + sh.tailFork * 0.45) * (sh.finLong ? 1.35 : 1);
-    const pts: [number, number][] = [[rootX, 0]];
-    const N = 9;
+    const rootH = Math.max(0.004, bodyProfile(0.97, sp)); // peduncle half-height
+    const roots: [number, number][] = [];
+    const edges: [number, number][] = [];
+    const N = 12;
     for (let k = 0; k <= N; k++) {
       const t = k / N;                     // 0 top → 1 bottom of trailing edge
-      const y = (0.5 - t) * H;
       // Fork: pull the middle of the trailing edge forward.
       const notch = Math.pow(Math.abs(0.5 - t) * 2, 1.4);
-      const x = tipX + (1 - notch) * sh.tailFork * sh.tailSize * 0.85;
-      pts.push([x, y]);
+      edges.push([tipX + (1 - notch) * sh.tailFork * sh.tailSize * 0.85, (0.5 - t) * H]);
+      roots.push([rootX, (0.5 - t) * 2 * rootH * 0.8]);
     }
-    addFin(pts, 1);
+    addFinGrid(roots, edges, 1);
   }
 
-  // — Dorsal fin — along the back.
+  // — Dorsal fin — along the back; rays rise from the body, longest toward
+  // the front (or flowing evenly for long-finned species).
+  const backAt = (u: number) => bodyProfile(u, sp) * 1.12;
   if (sh.dorsalHeight > 0.02) {
     const u0 = sh.finLong ? 0.28 : 0.34, u1 = sh.finLong ? 0.92 : 0.72;
-    const pts: [number, number][] = [];
-    const backAt = (u: number) => bodyProfile(u, sp) + bodyProfile(u, sp) * 0.12;
-    pts.push([0.5 - u0 * bodyLen, backAt(u0)]);
-    const N = 6;
+    const roots: [number, number][] = [];
+    const edges: [number, number][] = [];
+    const N = 10;
     for (let k = 0; k <= N; k++) {
       const t = k / N, u = u0 + (u1 - u0) * t;
+      const x = 0.5 - u * bodyLen;
+      // Embed the root slightly into the body so no seam shows.
+      const rootY = backAt(u) - bodyProfile(u, sp) * 0.06;
       const raise = Math.sin(Math.PI * Math.min(1, t * 1.4)) ** (sh.finLong ? 0.6 : 1);
-      pts.push([0.5 - u * bodyLen, backAt(u) + sh.dorsalHeight * sh.height * raise]);
+      roots.push([x, rootY]);
+      // Rays sweep backward as they rise, like a real dorsal.
+      edges.push([x - sh.dorsalHeight * sh.height * raise * 0.35, backAt(u) + sh.dorsalHeight * sh.height * raise]);
     }
-    pts.push([0.5 - u1 * bodyLen, backAt(u1)]);
-    addFin(pts, 2);
+    addFinGrid(roots, edges, 2);
   }
 
-  // — Anal fin — mirror of the dorsal, smaller.
+  // — Anal fin — mirror of the dorsal along the belly, smaller.
   if (sh.analHeight > 0.02) {
     const u0 = 0.55, u1 = 0.85;
-    const pts: [number, number][] = [];
-    const bellyAt = (u: number) => -bodyProfile(u, sp);
-    pts.push([0.5 - u0 * bodyLen, bellyAt(u0)]);
-    const N = 5;
+    const roots: [number, number][] = [];
+    const edges: [number, number][] = [];
+    const N = 8;
     for (let k = 0; k <= N; k++) {
       const t = k / N, u = u0 + (u1 - u0) * t;
-      pts.push([0.5 - u * bodyLen, bellyAt(u) - sh.analHeight * sh.height * Math.sin(Math.PI * Math.min(1, t * 1.3))]);
+      const x = 0.5 - u * bodyLen;
+      const belly = -bodyProfile(u, sp) * 0.94;
+      const drop = sh.analHeight * sh.height * Math.sin(Math.PI * Math.min(1, t * 1.3));
+      roots.push([x, belly]);
+      edges.push([x - drop * 0.35, belly - drop]);
     }
-    addFin(pts, 2);
+    addFinGrid(roots, edges, 2);
   }
 
-  // — Pectoral fins — small side sheets near the head; these scull/flutter.
+  // — Pectoral fins — small paddles on the flanks behind the gills; these
+  // scull/flutter (aFlutterD = distance from the root drives the shader).
   {
     const u = 0.24;
     const x0 = 0.5 - u * bodyLen;
     const ww = bodyProfile(u, sp) * sh.width;
     const L = 0.13 * (sh.finLong ? 1.5 : 1);
+    const roots: [number, number][] = [];
+    const edges: [number, number][] = [];
+    const N = 5;
+    for (let k = 0; k <= N; k++) {
+      const t = k / N;                       // leading → trailing ray
+      // Leading ray points down-back; trailing ray lies back along the flank.
+      roots.push([x0 - t * 0.012, -0.02]);
+      edges.push([x0 - L * (0.35 + 0.65 * t), -0.02 - L * (0.55 - 0.45 * t * t)]);
+    }
     for (const side of [1, -1]) {
-      const pts: [number, number][] = [
-        [x0, -0.02],
-        [x0 - L * 0.35, -0.02 - L * 0.5],
-        [x0 - L, -0.03 - L * 0.55],
-        [x0 - L * 0.8, -0.01],
-      ];
-      addFin(pts, 3, side * ww * 0.95, side * 0.25, [x0, -0.02]);
+      addFinGrid(roots, edges, 3,
+        (x, y) => [x, y, side * (ww * 0.95 + 0.25 * Math.abs(x - x0))],
+        [x0, -0.02]);
+    }
+  }
+  const finIndexEnd = indices.length;
+
+  // — Eyes — real geometry instead of paint. A small textured sphere per
+  // side, set into the head where the painted eye used to be, its pupil
+  // pole aimed outward and a little forward (fish eyes sit on the sides of
+  // the head but look slightly ahead). aPart 0 = it rides the swim wave with
+  // the head, so eyes never slide over the skin.
+  {
+    const u = 0.104;
+    const x = 0.5 - u * bodyLen;
+    const hh = Math.max(0.004, bodyProfile(u, sp));
+    const ww = hh * sh.width;
+    const th = Math.acos(0.24);              // same height the texture eye used
+    const r = Math.min(sh.eyeSize * 0.8, hh * 0.45);
+    for (const side of [1, -1]) {
+      const surf = new THREE.Vector3(x, centerY(u, hh) + hh * Math.cos(th), side * ww * Math.sin(th));
+      // Outward normal of the elliptical cross-section, tipped forward.
+      const n = new THREE.Vector3(0.3, Math.cos(th) / hh, (side * Math.sin(th)) / Math.max(ww, 1e-4)).normalize();
+      const eye = new THREE.SphereGeometry(r, 14, 10);
+      eye.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n));
+      eye.translate(surf.x - n.x * r * 0.45, surf.y - n.y * r * 0.45, surf.z - n.z * r * 0.45);
+      const base = positions.length / 3;
+      const pos = eye.getAttribute('position'), uv = eye.getAttribute('uv');
+      for (let i = 0; i < pos.count; i++) {
+        positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+        uvs.push(uv.getX(i), uv.getY(i));
+        parts.push(0); flutter.push(0);
+      }
+      const idx = eye.getIndex()!;
+      for (let i = 0; i < idx.count; i++) indices.push(idx.getX(i) + base);
+      eye.dispose();
     }
   }
 
@@ -283,15 +364,11 @@ function buildFishGeometry(sp: SpeciesDef): THREE.BufferGeometry {
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  // Two material groups: body tube (0) and all fins (1).
-  const finIndexStart = (() => {
-    // Count body indices: RINGS*SIDES*6.
-    return RINGS * SIDES * 6;
-  })();
+  // Three material groups: body tube (0), all fins (1), eyes (2).
   geo.clearGroups();
-  geo.addGroup(0, finIndexStart, 0);
-  geo.addGroup(finIndexStart, indices.length - finIndexStart, 1);
-  void finStart;
+  geo.addGroup(0, bodyIndexCount, 0);
+  geo.addGroup(bodyIndexCount, finIndexEnd - bodyIndexCount, 1);
+  geo.addGroup(finIndexEnd, indices.length - finIndexEnd, 2);
   return geo;
 }
 
@@ -328,6 +405,7 @@ function buildSnailGeometry(sp: SpeciesDef): THREE.BufferGeometry {
   geo.computeVertexNormals();
   geo.clearGroups();
   geo.addGroup(0, indices.length, 0);
-  geo.addGroup(indices.length, 0, 1); // empty fin group keeps material array valid
+  geo.addGroup(indices.length, 0, 1); // empty fin + eye groups keep the
+  geo.addGroup(indices.length, 0, 2); // material array valid
   return geo;
 }

@@ -134,8 +134,11 @@ export function backgroundTexture(id: BackgroundId, water: 'freshwater' | 'saltw
 // The geometry builder UV-maps the body the same way, so stripes/bars/spots
 // land exactly where they do on the real fish.
 export function fishTexture(palette: FishPalette, shape: FishShape): THREE.Texture {
+  // Painted in a 256×128 logical space (all the pattern sizes below assume
+  // it) onto a 2× canvas, so stripes and edges stay crisp up close.
   const W = 256, H = 128;
-  const [c, ctx] = makeCanvas(W, H);
+  const [c, ctx] = makeCanvas(W * 2, H * 2);
+  ctx.scale(2, 2);
 
   // Base: vertical gradient belly → flank → back (countershading — nearly all
   // fish are dark on top and pale underneath).
@@ -267,6 +270,95 @@ export function fishTexture(palette: FishPalette, shape: FishShape): THREE.Textu
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+// ── Fin membrane ──
+// UV layout (set by FishFactory's fin builders): u runs across the fin, v runs
+// along the rays from root (v=0) to the free edge (v=1). Canvas top = v=1.
+// Real fins are a thin membrane stretched over bony rays: the rays read as
+// fine darker lines, the membrane thins (and lets more light through) toward
+// the edge, and the edge itself catches a bright rim.
+// Deterministic on purpose: no Math.random here (see behavior-check.mjs).
+export function finTexture(finColor: string): THREE.Texture {
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+
+  // Membrane: dense at the root, fading toward the edge.
+  const g = ctx.createLinearGradient(0, S, 0, 0);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.65, 'rgba(255,255,255,0.75)');
+  g.addColorStop(1, 'rgba(255,255,255,0.35)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = finColor; ctx.fillRect(0, 0, S, S); // tint, keep the alpha ramp
+
+  // Rays: thin darker lines from root to edge, slightly irregular spacing.
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+  ctx.lineWidth = 1.2;
+  const rays = 14;
+  for (let i = 0; i <= rays; i++) {
+    const x = (i / rays) * S + Math.sin(i * 2.3) * 1.5;
+    ctx.beginPath(); ctx.moveTo(x, S); ctx.lineTo(x + Math.sin(i * 1.7) * 2, 0); ctx.stroke();
+  }
+
+  // Bright rim along the free edge.
+  const rim = ctx.createLinearGradient(0, 0, 0, S * 0.12);
+  rim.addColorStop(0, 'rgba(255,255,255,0.55)');
+  rim.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = rim; ctx.fillRect(0, 0, S, S * 0.12);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// ── Scale relief (bump map) ──
+// Overlapping rows of rounded scales as a height field: each scale is
+// brightest (highest) at its rear edge, where it overlaps the next. Shared by
+// every fish and tiled along the body via texture.repeat. Deterministic.
+let scaleBumpCache: THREE.Texture | null = null;
+export function scaleBumpTexture(): THREE.Texture {
+  if (scaleBumpCache) return scaleBumpCache;
+  const S = 128, R = 16; // scale radius in px; tiles seamlessly (S % (2R) === 0)
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, S, S);
+  for (let row = -1; row <= S / R + 1; row++) {
+    const y = row * R;
+    const offset = row % 2 === 0 ? 0 : R;
+    for (let x = -2 * R; x <= S + 2 * R; x += 2 * R) {
+      const cx = x + offset;
+      const grd = ctx.createRadialGradient(cx - R * 0.4, y, 0, cx - R * 0.4, y, R * 1.1);
+      grd.addColorStop(0, '#6a6a6a');
+      grd.addColorStop(0.8, '#a8a8a8');
+      grd.addColorStop(1, '#808080');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(cx, y, R, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace; // height data, not color
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(14, 5);
+  scaleBumpCache = t;
+  return t;
+}
+
+// ── Fish eye ──
+// Painted for a sphere whose +Y pole looks outward (SphereGeometry: canvas
+// top row = the pole). Black pupil, metallic iris ring, then sclera that
+// mostly sits hidden inside the head.
+export function eyeTexture(irisColor: string): THREE.Texture {
+  const [c, ctx] = makeCanvas(8, 64);
+  ctx.fillStyle = '#050506'; ctx.fillRect(0, 0, 8, 64);        // pupil
+  ctx.fillStyle = irisColor; ctx.fillRect(0, 15, 8, 12);        // iris ring
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 15, 8, 2); // pupil edge
+  ctx.fillStyle = '#c9c3b2'; ctx.fillRect(0, 27, 8, 37);        // sclera
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
