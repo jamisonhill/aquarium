@@ -384,6 +384,15 @@ export class Engine {
     this.fish.update(dt, this.simEnv);
   }
 
+  /** Rebuild the whole tank (decor, flora, environment, fish) for the current
+   *  config. Behavior check: lets the harness reseed Math.random right before
+   *  layout. three.js draws Math.random for every object's UUID, so without a
+   *  reseed here, merely creating one more geometry or material anywhere at
+   *  load would shift where rocks and plants land. */
+  reapplyConfig(): void {
+    if (this.config) this.applyConfig(this.config, true);
+  }
+
   /** Respawn the fish for the current config (behavior check: lets the
    *  harness reseed Math.random right before spawning). */
   rebuildFish(): void {

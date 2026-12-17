@@ -35,6 +35,7 @@ declare global {
     // sim without rendering, respawn fish, drop food, and read back state.
     __simStep?: (dt: number) => void;
     __rebuildFish?: () => void;
+    __reapplyConfig?: () => void;
     __feedWorld?: (x: number, z: number) => void;
     __simSnapshot?: () => ReturnType<Engine['simSnapshot']>;
   }
@@ -119,6 +120,7 @@ export function bootCapture(params: CaptureParams): void {
   window.__captureInfo = { ...params, presetName: preset.name, view };
   window.__simStep = (dt: number) => engine.stepSimulation(dt);
   window.__rebuildFish = () => engine.rebuildFish();
+  window.__reapplyConfig = () => engine.reapplyConfig();
   window.__feedWorld = (x: number, z: number) => engine.feedWorld(x, z);
   window.__simSnapshot = () => engine.simSnapshot();
 }

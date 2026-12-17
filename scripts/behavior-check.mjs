@@ -13,8 +13,11 @@
 // hashed. Any difference from the baseline means behavior changed.
 //
 // Caveat: decor/flora placement draws from Math.random interleaved with
-// texture generation, so visual code must not add Math.random calls on those
-// paths (use a local seeded RNG instead) or the obstacles will shift.
+// texture generation AND three.js object creation (every geometry, material
+// and texture takes a UUID from Math.random). The harness reseeds right before
+// layout, but visual code inside DecorSystem.rebuild / FloraSystem.rebuild must
+// not add Math.random calls or create extra three.js objects mid-placement
+// (use a local seeded RNG; build shared templates at module level instead).
 
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -77,6 +80,11 @@ try {
     // All stepping happens in-page in one call — 600 round-trips would be slow.
     const snap = await page.evaluate(
       ({ FRAMES, FEED_FRAME, DT }) => {
+        // Rebuild the layout from a fixed seed: decor/flora placement is
+        // random, and three.js also draws Math.random for object UUIDs, so
+        // the stream at boot depends on how many objects were created first.
+        window.__reseed(777);
+        window.__reapplyConfig();
         const env = window.__simSnapshot(); // decor/flora inputs, pre-sim
         window.__reseed(12345);
         window.__rebuildFish();
