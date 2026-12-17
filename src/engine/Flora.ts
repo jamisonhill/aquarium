@@ -30,7 +30,11 @@ class GeoAccum {
   private offset = 0;
 
   // swayFn maps a vertex's LOCAL pre-transform position to a 0..1 sway weight.
+  // Vertex colors are shaded per vertex from the template's local position:
+  // darker toward the base (cheap baked occlusion: the root of a plant sits in
+  // its own shadow) and, on leaves, lighter along the midrib than the edges.
   add(geo: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.Color, swayFn: (x: number, y: number, z: number) => number, phase: number): void {
+    const isLeaf = geo === leafTemplate;
     const pos = geo.getAttribute('position');
     const nor = geo.getAttribute('normal');
     const normalMat = new THREE.Matrix3().getNormalMatrix(matrix);
@@ -42,7 +46,10 @@ class GeoAccum {
       n.set(nor.getX(i), nor.getY(i), nor.getZ(i)).applyMatrix3(normalMat).normalize();
       this.positions.push(v.x, v.y, v.z);
       this.normals.push(n.x, n.y, n.z);
-      this.colors.push(color.r, color.g, color.b);
+      const base = 0.62 + 0.38 * THREE.MathUtils.clamp(ly + 0.5, 0, 1);
+      const rib = isLeaf ? 1.1 - 0.5 * Math.abs(lx) : 1;
+      const k = base * rib;
+      this.colors.push(color.r * k, color.g * k, color.b * k);
       this.sway.push(swayFn(lx, ly, lz));
       this.phase.push(phase);
     }
@@ -77,9 +84,53 @@ const leafTemplate = (() => {
   g.computeVertexNormals();
   return g;
 })();
-const coneTemplate = new THREE.ConeGeometry(0.5, 1, 5, 3);
-const sphereTemplate = new THREE.SphereGeometry(0.5, 7, 5);
-const cylTemplate = new THREE.CylinderGeometry(0.5, 0.6, 1, 6, 2);
+// Tapered, round-tipped tentacle/branch (unit height, centered at 0), turned
+// on a lathe: replaces the old 5-sided cone, whose hard facets and needle tip
+// read as plastic spikes rather than living tissue.
+function latheTemplate(radiusAt: (t: number) => number, rings = 10, sides = 10): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;                     // 0 base → 1 tip
+    pts.push(new THREE.Vector2(Math.max(0.0001, radiusAt(t)), t - 0.5));
+  }
+  const g = new THREE.LatheGeometry(pts, sides);
+  g.computeVertexNormals();
+  return g;
+}
+// LPS/anemone tentacle: tapers, then swells slightly into a rounded tip.
+const tentacleTemplate = latheTemplate((t) => 0.5 * (1 - 0.55 * t) * (t > 0.85 ? Math.sqrt(Math.max(0, 1 - ((t - 0.85) / 0.15) ** 2)) : 1));
+// Acropora branch: stout, gently tapering, blunt rounded tip.
+const branchTemplate = latheTemplate((t) => 0.5 * (1 - 0.35 * t) * (t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1), 12, 10);
+const sphereTemplate = new THREE.SphereGeometry(0.5, 18, 12);
+const cylTemplate = new THREE.CylinderGeometry(0.5, 0.6, 1, 12, 3);
+// Brain coral: a dome with meandering grooves pressed into it (deterministic
+// interference of sines — no Math.random, see behavior-check.mjs).
+const brainTemplate = (() => {
+  const g = new THREE.SphereGeometry(0.5, 64, 40);
+  const p = g.getAttribute('position');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i), p.getY(i), p.getZ(i));
+    const m = Math.sin(v.x * 38 + Math.sin(v.z * 21) * 2.2) * Math.cos(v.z * 34 + Math.sin(v.x * 17) * 2.0);
+    v.multiplyScalar(1 - 0.045 * (1 - Math.abs(m)) ** 3);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+// The old sphere template had (7+1)*(5+1) vertices, and softcoral knobs drew
+// one Math.random() per vertex for their sway weight. Plant placement shares
+// that random stream, so the draw count must not change with the new
+// resolution or every later plant/coral (and the obstacles fish steer around)
+// would move. Draw the same count, then index into it by vertex.
+const LEGACY_SPHERE_VERTS = 48;
+function legacySwayKnob(): (x: number, y: number, z: number) => number {
+  const vals = Array.from({ length: LEGACY_SPHERE_VERTS }, () => 0.7 + Math.random() * 0.3);
+  return (x, y, z) => {
+    const h = Math.abs(Math.floor((x * 73.1 + y * 37.7 + z * 19.3) * 1000)) % LEGACY_SPHERE_VERTS;
+    return vals[h];
+  };
+}
 
 const swayPars = /* glsl */ `
   attribute float aSway;
@@ -326,7 +377,7 @@ export class FloraSystem {
               new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random(), Math.random(), Math.random())),
               new THREE.Vector3(H * 0.28, H * 0.3, H * 0.28)
             );
-            acc.add(sphereTemplate, _m, _c.copy(pick()).multiplyScalar(0.8 + Math.random() * 0.4), () => 0.7 + Math.random() * 0.3, Math.random());
+            acc.add(sphereTemplate, _m, _c.copy(pick()).multiplyScalar(0.8 + Math.random() * 0.4), legacySwayKnob(), Math.random());
           }
         }
         break;
@@ -355,7 +406,7 @@ export class FloraSystem {
             new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.7, 0, (Math.random() - 0.5) * 0.7)),
             new THREE.Vector3(0.014, h, 0.014)
           );
-          acc.add(coneTemplate, _m, _c.copy(pick()).multiplyScalar(0.8 + Math.random() * 0.5), byHeight, Math.random());
+          acc.add(tentacleTemplate, _m, _c.copy(pick()).multiplyScalar(0.8 + Math.random() * 0.5), byHeight, Math.random());
         }
         break;
       }
@@ -371,7 +422,7 @@ export class FloraSystem {
             new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.cos(ang) * 0.5, 0, -Math.sin(ang) * 0.5)),
             new THREE.Vector3(0.016, h, 0.016)
           );
-          acc.add(coneTemplate, _m, _c.copy(colors[1 % colors.length]).multiplyScalar(0.85 + Math.random() * 0.35), byHeight, Math.random());
+          acc.add(tentacleTemplate, _m, _c.copy(colors[1 % colors.length]).multiplyScalar(0.85 + Math.random() * 0.35), byHeight, Math.random());
         }
         break;
       }
@@ -390,7 +441,7 @@ export class FloraSystem {
       case 'hardcoral': {
         if (def.id === 'brain-coral') {
           _m.compose(new THREE.Vector3(spot.x, spot.y + H * 0.4, spot.z), new THREE.Quaternion(), new THREE.Vector3(H * 1.6, H * 0.8, H * 1.4));
-          acc.add(sphereTemplate, _m, _c.copy(pick()), () => 0, phase);
+          acc.add(brainTemplate, _m, _c.copy(pick()), () => 0, phase);
         } else if (def.id === 'montipora-plate') {
           for (let p = 0; p < 3; p++) {
             _m.compose(
@@ -410,7 +461,7 @@ export class FloraSystem {
               new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.cos(ang) * 0.45, 0, -Math.sin(ang) * 0.45)),
               new THREE.Vector3(0.02, h, 0.02)
             );
-            acc.add(coneTemplate, _m, _c.copy(pick()).multiplyScalar(0.75 + Math.random() * 0.5), () => 0, Math.random());
+            acc.add(branchTemplate, _m, _c.copy(pick()).multiplyScalar(0.75 + Math.random() * 0.5), () => 0, Math.random());
           }
         }
         break;

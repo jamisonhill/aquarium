@@ -403,12 +403,32 @@ export function woodTexture(): THREE.Texture {
 
 // Rock surface.
 export function rockTexture(base = '#6a6a66'): THREE.Texture {
-  const [c, ctx] = makeCanvas(256, 256);
+  // 2× canvas, painted in the original 256 logical space.
+  const [c, ctx] = makeCanvas(512, 512);
+  ctx.scale(2, 2);
   ctx.fillStyle = base; ctx.fillRect(0, 0, 256, 256);
+  // Original speckle layer. Its Math.random draw count must stay exactly
+  // 2200×5: decor placement shares the random stream (behavior-check.mjs).
   for (let i = 0; i < 2200; i++) {
     const v = Math.floor(rand(-28, 28));
     ctx.fillStyle = `rgba(${128 + v},${128 + v},${124 + v},${rand(0.08, 0.3)})`;
     ctx.beginPath(); ctx.arc(rand(0, 256), rand(0, 256), rand(1, 7), 0, Math.PI * 2); ctx.fill();
+  }
+  // Added detail from a local seeded RNG (never Math.random): dark pits and
+  // fine cracks — the high-frequency texture that reads as real stone.
+  let seed = 1337;
+  const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${0.12 + r() * 0.25})`;
+    ctx.beginPath(); ctx.arc(r() * 256, r() * 256, 0.3 + r() * 1.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.lineWidth = 0.6;
+  for (let i = 0; i < 40; i++) {
+    ctx.strokeStyle = `rgba(0,0,0,${0.15 + r() * 0.2})`;
+    let x = r() * 256, y = r() * 256;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 18; y += (r() - 0.5) * 18; ctx.lineTo(x, y); }
+    ctx.stroke();
   }
   return toTexture(c, 2);
 }

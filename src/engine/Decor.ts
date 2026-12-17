@@ -15,19 +15,54 @@ export interface DecorOutput {
   airstone: THREE.Vector3 | null;
 }
 
-// Displace a sphere/icosahedron radially with hash noise → believable rock.
+// Displace a sphere/box radially with layered noise → believable rock.
+// Several octaves of warped sines (deterministic — no Math.random, so decor
+// placement, which fish steer around, is unaffected): broad lumps from the
+// low octaves, pitting and ledges from the high ones. The first two octaves
+// are the original formula, so each rock keeps its overall silhouette.
 function displace(geo: THREE.BufferGeometry, amount: number, seed = 1): THREE.BufferGeometry {
   const pos = geo.getAttribute('position');
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.set(pos.getX(i), pos.getY(i), pos.getZ(i));
-    const n = Math.sin(v.x * 12.3 * seed + v.y * 7.7) * Math.cos(v.z * 9.1 - v.y * 5.3) * 0.5
+    let n = Math.sin(v.x * 12.3 * seed + v.y * 7.7) * Math.cos(v.z * 9.1 - v.y * 5.3) * 0.5
       + Math.sin(v.x * 27.1 + v.z * 19.7) * 0.25;
+    // Finer octaves, each domain-warped by the previous term so the detail
+    // meanders instead of lining up in stripes.
+    let amp = 0.12, f = 61;
+    for (let o = 0; o < 3; o++) {
+      n += amp * Math.sin(v.x * f + n * 2.1 + seed) * Math.cos(v.y * f * 0.83 - v.z * f * 0.71 + n * 1.7);
+      amp *= 0.5; f *= 2.13;
+    }
     v.multiplyScalar(1 + n * amount);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   geo.computeVertexNormals();
+  smoothSeams(geo);
   return geo;
+}
+
+// Three's sphere/box geometries duplicate vertices along UV seams and edges,
+// so computeVertexNormals leaves a hard crease there once the surface is
+// displaced. Average the normals of vertices that share a position.
+function smoothSeams(geo: THREE.BufferGeometry): void {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${pos.getX(i).toFixed(5)},${pos.getY(i).toFixed(5)},${pos.getZ(i).toFixed(5)}`;
+    const list = groups.get(key);
+    if (list) list.push(i); else groups.set(key, [i]);
+  }
+  const n = new THREE.Vector3();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    n.set(0, 0, 0);
+    for (const i of list) n.x += nor.getX(i), n.y += nor.getY(i), n.z += nor.getZ(i);
+    n.normalize();
+    for (const i of list) nor.setXYZ(i, n.x, n.y, n.z);
+  }
+  nor.needsUpdate = true;
 }
 
 export class DecorSystem {
@@ -39,7 +74,9 @@ export class DecorSystem {
   }
 
   private mat(opts: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-    const m = new THREE.MeshStandardMaterial(opts);
+    // Textured stone/wood doubles its color map as a bump map: the painted
+    // pits and grain then catch light instead of lying flat on the surface.
+    const m = new THREE.MeshStandardMaterial({ bumpMap: opts.map ?? null, bumpScale: opts.map ? 1.2 : 0, ...opts });
     applyUnderwater(m, { caustics: true, causticStrength: 1 });
     this.materials.push(m);
     return m;
@@ -114,7 +151,7 @@ export class DecorSystem {
           const wood = this.mat({ map: woodTexture(), color: '#5f4a30', roughness: 0.92 });
           const cx = -halfW * 0.35, cz = halfD * 0.25;
           const R = 0.06 * scale + 0.02, H = 0.09 * scale + 0.03;
-          const stump = new THREE.Mesh(displace(new THREE.CylinderGeometry(R * 0.85, R, H, 10, 2), 0.12, 3), wood);
+          const stump = new THREE.Mesh(displace(new THREE.CylinderGeometry(R * 0.85, R, H, 28, 8), 0.12, 3), wood);
           stump.position.set(cx, floorY + H / 2, cz);
           this.group.add(stump);
           const roots = 5;
@@ -177,7 +214,7 @@ export class DecorSystem {
           const rock = this.mat({ map: rockTexture('#5e5852'), roughness: 0.9 });
           for (let i = 0; i < 5; i++) {
             const r = (0.03 + Math.random() * 0.05) * scale + 0.015;
-            const g = displace(new THREE.SphereGeometry(r, 10, 8), 0.25, i + 2);
+            const g = displace(new THREE.SphereGeometry(r, 48, 32), 0.25, i + 2);
             const m = new THREE.Mesh(g, rock);
             m.position.set(halfW * (0.15 + Math.random() * 0.5), floorY + r * 0.55, halfD * (Math.random() * 0.8 - 0.5));
             m.rotation.set(Math.random(), Math.random() * Math.PI, Math.random());
@@ -193,7 +230,7 @@ export class DecorSystem {
           let y = floorY;
           for (let i = 0; i < 3; i++) {
             const w = (0.16 - i * 0.03) * scale + 0.04, d = (0.12 - i * 0.02) * scale + 0.03, h = 0.014 * scale + 0.006;
-            const m = new THREE.Mesh(displace(new THREE.BoxGeometry(w, h, d, 4, 1, 4), 0.08, i + 5), slate);
+            const m = new THREE.Mesh(displace(new THREE.BoxGeometry(w, h, d, 24, 3, 24), 0.08, i + 5), slate);
             m.position.set(cx + (Math.random() - 0.5) * 0.03, y + h / 2 + (i > 0 ? 0.02 : 0), cz + (Math.random() - 0.5) * 0.03);
             m.rotation.y = Math.random() * 0.6;
             this.group.add(m);
@@ -209,7 +246,7 @@ export class DecorSystem {
           const rockMat = this.mat({ map: rockTexture('#6a625a'), roughness: 0.95 });
           for (let i = 0; i < 7; i++) {
             const r = (0.06 + Math.random() * 0.09) * scale + 0.02;
-            const g = displace(new THREE.SphereGeometry(r, 12, 9), 0.45, i * 1.7 + 1);
+            const g = displace(new THREE.SphereGeometry(r, 64, 44), 0.45, i * 1.7 + 1);
             const m = new THREE.Mesh(g, rockMat);
             const x = -halfW * 0.8 + (i / 6) * halfW * 1.6;
             m.position.set(x + (Math.random() - 0.5) * 0.06, floorY + r * (0.4 + Math.random() * 0.5), -halfD * (0.35 + Math.random() * 0.3));
