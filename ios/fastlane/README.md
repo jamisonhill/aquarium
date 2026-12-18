@@ -39,6 +39,14 @@ Hermetic release build: fresh web bundle → archive → export
 
 Upload iOS binary + metadata + screenshots
 
+### ios submit
+
+```sh
+[bundle exec] fastlane ios submit
+```
+
+Submit the prepared iOS version for review (nothing is uploaded)
+
 ### ios screenshots
 
 ```sh
