@@ -141,5 +141,6 @@ WebGPU is deferred (possible Phase 10).
 - [x] tvOS 1.1.0 (4) submitted 2026-12-17: six loops re-rendered and checked
       (seams 1.0–2.7, drift flat), six new screenshots
 - [ ] Both platforms through App Review
-- Follow-ups noticed: plant leaves still flat (no texture), driftwood reads as
-  a gray tube, toolbar uses emoji icons
+- [x] Veined plant leaves + weathered driftwood (2026-12-17, web only so far;
+      ships to the apps in the next update)
+- Follow-up noticed: toolbar uses emoji icons

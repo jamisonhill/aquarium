@@ -13,7 +13,8 @@
 ## Next actions
 1. Watch App Review on both platforms; if rejected, Resolution Center → fix →
    bump `CURRENT_PROJECT_VERSION` → lane → audit screenshots → submit lane.
-2. Follow-ups in PROGRESS.md (flat plant leaves, gray driftwood, emoji toolbar).
+2. Leaves + driftwood update is committed (not deployed to owl-host-1, not in
+   the apps). Ship it as 1.1.1 once 1.1.0 clears review. Emoji toolbar is open.
 
 ## Release keys
 Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
