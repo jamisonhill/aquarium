@@ -3,28 +3,24 @@
 **Paused:** 2026-12-17. Shipping 1.1.0 (Phase 9 visual overhaul).
 
 ## Status
-- Web: pushed; GitHub deploy succeeded. **aquarium.duski.org is NXDOMAIN**:
-  the duski.org Cloudflare zone has no records (tunnel hostname deleted?).
-  Jamison must restore it in Cloudflare Zero Trust → Tunnels → Public Hostname.
-- iOS 1.1.0 (3): binary + metadata + 5 iPhone/5 iPad screenshots uploaded and
-  deduped (PREPARE_FOR_SUBMISSION). **Not submitted**: the listing's support
-  and privacy URLs point at aquarium.duski.org, which must resolve first.
-- tvOS 1.1.0: loops rendering into `build/tvos-loops-1.1.0/` (~3.2h).
+- Web: live at **https://aquarium.obedworks.com** on owl-host-1 (digest-pinned,
+  sha-29ff5f1). aquarium.duski.org is retired. Deploy steps: DEPLOY.md.
+- iOS 1.1.0 (4): **WAITING_FOR_REVIEW** (submitted 2026-12-17).
+- tvOS 1.1.0: six loops rendered into `build/tvos-loops-1.1.0/` (last one may
+  still be finishing). Not yet verified or shipped.
 - Fish behavior: `npm run check:behavior` (dist served at :4174).
 
 ## Next actions
-1. Once aquarium.duski.org resolves: `fastlane ios submit` (from ios/).
-2. tvOS: verify each loop (seam + flat drift trend), copy into
+1. tvOS: verify each loop (seam + flat drift trend), copy into
    `ios/LivingGlassTV/Videos/`, remove the iPhone-only line from
    `release_notes.txt`, regenerate the six tvOS screenshots from the loops,
    `fastlane tvos release`, dedupe via the ASC API, `fastlane tvos submit`.
-3. Look at the follow-ups in PROGRESS.md (flat plant leaves, gray driftwood).
+2. Watch App Review for iOS 1.1.0.
+3. Follow-ups in PROGRESS.md (flat plant leaves, gray driftwood).
 
 ## Release keys
-Use the team **Admin** key for fastlane: cloud signing rejects the Living
-Glass key ("roles \"\"") and one other key. Ids live in
-`~/.appstoreconnect/*-config.json` and 1Password; never commit them (the repo
-is public).
+Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
+`~/.appstoreconnect/*-config.json` and OneVault; never commit them.
 
 ## Gotchas
 - `release_notes.txt` + `MARKETING_VERSION` are shared by iOS and tvOS.

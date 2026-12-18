@@ -49,16 +49,17 @@ under the 4 GB limit; On-Demand Resources is a future optimization).
 
 ## Release
 
-**The ASC API key already exists** — created 2026-07-17 for the recipe book app;
-ASC keys are account-wide, so it covers this app too. Verified 2026-07-23:
+**Use the team's Admin ASC API key.** Keys are account-wide, but export uses
+Xcode cloud signing (no Apple ID is signed in to Xcode), and that needs the
+**Admin** role: the "Living Glass" key fails with `roles ""` (2026-12-17).
 
-This repo is **public**, so the ids are not written down here.
-🔑 1Password → item "App Store Connect API key (Living Glass)". The `.p8`
-itself never leaves `~/.appstoreconnect/private_keys/` and is not in git.
+This repo is **public**, so the ids are not written down here. They are in
+`~/.appstoreconnect/*-config.json` and in OneVault (1Password is retired). The
+`.p8` itself never leaves `~/.appstoreconnect/private_keys/` and is not in git.
 
 ```bash
-export ASC_KEY_ID=…            # from 1Password
-export ASC_ISSUER_ID=…         # from 1Password
+export ASC_KEY_ID=…            # the Admin key's id
+export ASC_ISSUER_ID=…         # team issuer id
 export ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
 ```
 
@@ -120,6 +121,11 @@ Everything except pricing can be done through the API (see the session notes):
 - **Privacy policy URL** — https://aquarium.obedworks.com/privacy.html, set on the
   app info localization. tvOS reports this separately as "Apple TV Privacy Policy".
 - **Age rating questionnaire** — all none/false for this app; it rates 4+.
+  Apple adds questions over time (2026: `datingAndRelationships`,
+  `sharedLocation`, `socialMedia`, `socialMediaAgeRestricted`, all booleans).
+  Any left null blocks submission with only "appStoreVersions … is not in
+  valid state" — answer them on the **PREPARE_FOR_SUBMISSION** appInfo's
+  `ageRatingDeclaration` (PATCH via the API, all `false` here).
 - **Content rights** — `DOES_NOT_USE_THIRD_PARTY_CONTENT` (everything is procedural).
 - **Price tier — Free.** UI only: Apple dropped the `prices` relationship in
   favor of price schedules and this fastlane version can't set it.
