@@ -1,7 +1,7 @@
 // The build-your-tank control panel: water type, tank size, fish, plants,
 // decor, saved tanks and settings — everything updates the live scene.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, PRESETS } from '../state/store';
 import { speciesForWater } from '../data/species';
 import { floraForWater } from '../data/flora';
@@ -12,18 +12,92 @@ import { encodeShareUrl } from '../state/share';
 import { isNativeIOS, nativeShare } from '../platform/native';
 import type { SpeciesDef, FloraDef } from '../types';
 import { Icon } from './Icon';
+import { getEngine } from '../engine/engineRef';
+import { isTouch } from '../platform/input';
+import { openFeedback } from '../platform/feedback';
 
 type Tab = 'tank' | 'fish' | 'flora' | 'decor' | 'saved' | 'settings';
+
+// Phones get the panel as a bottom sheet; wider screens get a side panel.
+const SHEET_QUERY = '(max-width: 640px)';
 
 export function ControlPanel() {
   const [tab, setTab] = useState<Tab>('tank');
   const config = useStore((s) => s.config);
   const set = useStore((s) => s.set);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Sheet height on phones: 'medium' (about half the screen) or 'large'.
+  const [detent, setDetent] = useState<'medium' | 'large'>('medium');
+  const [dragY, setDragY] = useState(0);           // live drag offset (px, + = down)
+  const dragStart = useRef<number | null>(null);
 
   const isSalt = config.water === 'saltwater';
 
+  // Keep the tank visible beside or above the panel: tell the engine how much
+  // of the screen the panel covers, and it shifts the camera's view so the
+  // tank centers in what's left. Cleared when the panel closes.
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const report = () => {
+      const r = el.getBoundingClientRect();
+      const sheet = window.matchMedia(SHEET_QUERY).matches;
+      getEngine()?.setViewInset(sheet ? 0 : window.innerWidth - r.left, sheet ? window.innerHeight - r.top : 0);
+    };
+    report();
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    window.addEventListener('resize', report);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', report);
+      getEngine()?.setViewInset(0, 0);
+    };
+  }, [detent]);
+
+  // Grabber drag (phones): up expands to the large detent, down shrinks to
+  // medium or dismisses. Tracks the finger directly, then snaps.
+  const onGrabDown = (e: React.PointerEvent) => {
+    dragStart.current = e.clientY;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onGrabMove = (e: React.PointerEvent) => {
+    if (dragStart.current !== null) setDragY(e.clientY - dragStart.current);
+  };
+  const onGrabUp = () => {
+    const dy = dragY;
+    dragStart.current = null;
+    setDragY(0);
+    if (dy < -60) setDetent('large');
+    else if (dy > 80) {
+      if (detent === 'large') setDetent('medium');
+      else set({ panelOpen: false });
+    } else if (Math.abs(dy) < 6) {
+      // A tap on the grabber toggles the size.
+      setDetent(detent === 'medium' ? 'large' : 'medium');
+    }
+  };
+
   return (
-    <aside className="panel" aria-label="Tank builder">
+    <aside
+      ref={panelRef}
+      className={`panel detent-${detent}`}
+      aria-label="Tank builder"
+      style={dragY ? { transform: `translateY(${Math.max(-200, dragY)}px)`, transition: 'none' } : undefined}
+    >
+      {/* Grabber: shown only on phones (CSS). Drag or tap to resize. */}
+      <div
+        className="grabber"
+        role="button"
+        aria-label={detent === 'medium' ? 'Expand panel' : 'Shrink panel'}
+        tabIndex={0}
+        onPointerDown={onGrabDown}
+        onPointerMove={onGrabMove}
+        onPointerUp={onGrabUp}
+        onPointerCancel={onGrabUp}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setDetent(detent === 'medium' ? 'large' : 'medium'); }}
+      ><span /></div>
       <div className="panel-head">
         <h1 className="lbl"><Icon name="fish" size={22} />{config.name || 'My Aquarium'}</h1>
         <button className="close" aria-label="Close panel" onClick={() => set({ panelOpen: false })}><Icon name="xmark" size={18} /></button>
@@ -74,7 +148,7 @@ function TankTab() {
           <button className={isSalt ? 'active' : ''} onClick={() => setWater('saltwater')}><span className="lbl"><Icon name="waves" size={16} />Saltwater</span></button>
         </div>
         {Object.keys(config.fish).length > 0 && (
-          <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '6px 2px 0' }}>
+          <p className="note">
             Switching water type clears the stock — the two worlds don’t mix.
           </p>
         )}
@@ -150,7 +224,7 @@ function TankTab() {
             </button>
           ))}
         </div>
-        <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '6px 2px 0' }}>
+        <p className="note">
           “Cycle” runs a full day every 4 minutes. “My time” follows your clock — nocturnal fish wake at night.
         </p>
       </div>
@@ -262,29 +336,29 @@ function FishTab() {
               <button
                 className="info-btn" aria-label={`About ${sp.common}`}
                 onClick={() => setExpanded(expanded === sp.id ? null : sp.id)}
-              >ⓘ</button>
+              ><Icon name="info" size={18} /></button>
               <div className="stepper">
-                <button aria-label={`Remove one ${sp.common}`} onClick={() => setFishCount(sp.id, count - 1)} disabled={count === 0}>−</button>
+                <button aria-label={`Remove one ${sp.common}`} onClick={() => setFishCount(sp.id, count - 1)} disabled={count === 0}><Icon name="minus" size={16} /></button>
                 <span className="count">{count}</span>
-                <button aria-label={`Add one ${sp.common}`} onClick={() => setFishCount(sp.id, count + 1)}>+</button>
+                <button aria-label={`Add one ${sp.common}`} onClick={() => setFishCount(sp.id, count + 1)}><Icon name="plus" size={16} /></button>
               </div>
             </div>
             {expanded === sp.id && <SpeciesDetails sp={sp} />}
           </div>
         );
       })}
-      {list.length === 0 && <p style={{ color: 'var(--text-dim)', fontSize: 13.5 }}>No matches — try a different search.</p>}
+      {list.length === 0 && <p className="empty">No matches — try a different search.</p>}
     </>
   );
 }
 
 function SpeciesDetails({ sp }: { sp: SpeciesDef }) {
   return (
-    <div style={{ padding: '4px 10px 12px 62px', fontSize: 13, lineHeight: 1.5, color: '#c4d4de' }}>
-      <div style={{ fontStyle: 'italic', color: 'var(--text-dim)', marginBottom: 4 }}>{sp.scientific}</div>
+    <div className="details">
+      <div className="sci">{sp.scientific}</div>
       <div><strong>Habitat:</strong> {sp.habitat}</div>
-      <div style={{ marginTop: 4, borderLeft: '2.5px solid var(--accent)', paddingLeft: 9 }}>{sp.funFact}</div>
-      <div style={{ marginTop: 4, color: 'var(--text-dim)' }}>
+      <div className="fact">{sp.funFact}</div>
+      <div className="dim">
         Care: {sp.careLevel} · needs {sp.minGallons}+ gal
         {sp.water === 'saltwater' && sp.reefSafe === false ? ' · not reef-safe' : ''}
       </div>
@@ -302,7 +376,7 @@ function FloraTab() {
 
   return (
     <>
-      <p style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 0 }}>
+      <p className="note intro">
         {isSalt
           ? 'Corals attach to the rockwork — add Reef Rockscape in Decor for the best layout. Watch the Xenia pulse.'
           : 'Plants sway in the filter current. Java fern, anubias and moss attach to wood and stone.'}
@@ -321,16 +395,16 @@ function FloraTab() {
                 <div className="name">{f.name}</div>
                 <div className="meta">{f.kind === 'hardcoral' ? 'hard coral (rigid)' : f.kind} · {f.careLevel}</div>
               </div>
-              <button className="info-btn" aria-label={`About ${f.name}`} onClick={() => setExpanded(expanded === f.id ? null : f.id)}>ⓘ</button>
+              <button className="info-btn" aria-label={`About ${f.name}`} onClick={() => setExpanded(expanded === f.id ? null : f.id)}><Icon name="info" size={18} /></button>
               <div className="stepper">
-                <button aria-label={`Remove one ${f.name}`} onClick={() => setFloraCount(f.id, count - 1)} disabled={count === 0}>−</button>
+                <button aria-label={`Remove one ${f.name}`} onClick={() => setFloraCount(f.id, count - 1)} disabled={count === 0}><Icon name="minus" size={16} /></button>
                 <span className="count">{count}</span>
-                <button aria-label={`Add one ${f.name}`} onClick={() => setFloraCount(f.id, count + 1)}>+</button>
+                <button aria-label={`Add one ${f.name}`} onClick={() => setFloraCount(f.id, count + 1)}><Icon name="plus" size={16} /></button>
               </div>
             </div>
             {expanded === f.id && (
-              <div style={{ padding: '4px 10px 12px 62px', fontSize: 13, lineHeight: 1.5, color: '#c4d4de' }}>
-                <div style={{ fontStyle: 'italic', color: 'var(--text-dim)', marginBottom: 4 }}>{(f as FloraDef).scientific}</div>
+              <div className="details">
+                <div className="sci">{(f as FloraDef).scientific}</div>
                 {f.info}
               </div>
             )}
@@ -383,7 +457,7 @@ function DecorTab() {
           ))}
         </div>
       </div>
-      <p style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+      <p className="note">
         The air stone adds a bubble column; reef rock gives corals a place to grow and shy fish a place to hide.
       </p>
     </>
@@ -418,7 +492,7 @@ function SavedTab() {
       </div>
       <div className="section">
         <h2>Your tanks</h2>
-        {names.length === 0 && <p style={{ color: 'var(--text-dim)', fontSize: 13.5 }}>Nothing saved yet — build something and save it here. Tanks are stored in this browser.</p>}
+        {names.length === 0 && <p className="empty">Nothing saved yet — build something and save it here. Tanks are stored in this browser.</p>}
         {names.map((n) => (
           <div className="saved-row" key={n}>
             <span className="s-name">{n}</span>
@@ -459,6 +533,7 @@ function SettingsTab() {
   const showHud = useStore((s) => s.showHud);
   const reducedMotion = useStore((s) => s.reducedMotion);
   const set = useStore((s) => s.set);
+  const showToast = useStore((s) => s.showToast);
 
   return (
     <>
@@ -471,7 +546,7 @@ function SettingsTab() {
             </button>
           ))}
         </div>
-        <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '6px 2px 0' }}>
+        <p className="note">
           Auto picks a tier for your device and steps down if the frame rate drops.
         </p>
       </div>
@@ -487,7 +562,7 @@ function SettingsTab() {
           </button>
         </div>
         <div className="slider-row" style={{ marginTop: 10 }}>
-          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Volume</span>
+          <span className="dim">Volume</span>
           <input
             type="range" min={0} max={1} step={0.05} value={audioVolume}
             aria-label="Volume"
@@ -509,11 +584,28 @@ function SettingsTab() {
       </div>
 
       <div className="section">
+        <h2>Help</h2>
+        <button className="btn" onClick={async () => {
+          if (!(await openFeedback('Settings'))) {
+            showToast('Couldn’t open the feedback form. Check your connection and try again.');
+          }
+        }}>
+          <span className="lbl"><Icon name="envelope" size={16} />Send Feedback</span>
+        </button>
+        <p className="note">
+          Found a bug or have an idea? Reports go straight to the developer. Sending one is the
+          only time this app uses the network.
+        </p>
+      </div>
+
+      <div className="section">
         <h2>About</h2>
-        <p style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.6 }}>
-          Every fish, plant, texture and sound in this aquarium is generated procedurally in your
-          browser — no downloads, no tracking, nothing to install. Built with Three.js.
-          Keyboard: <kbd>H</kbd> hide UI · <kbd>F</kbd> feed · <kbd>C</kbd> cinematic camera · <kbd>P</kbd> photo.
+        <p className="note about">
+          Every fish, plant, texture and sound in this aquarium is generated procedurally on your
+          device — no downloads, no tracking, nothing to install. Built with Three.js.
+          {!isTouch() && (
+            <> Keyboard: <kbd>H</kbd> hide UI · <kbd>F</kbd> feed · <kbd>C</kbd> cinematic camera · <kbd>P</kbd> photo.</>
+          )}
         </p>
       </div>
     </>

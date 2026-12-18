@@ -5,6 +5,8 @@ import { getEngine } from '../engine/engineRef';
 import { audioEngine } from '../audio/AudioEngine';
 import { isNativeIOS, nativeSaveImage } from '../platform/native';
 import { Icon } from './Icon';
+import { isTouch, withShortcut } from '../platform/input';
+import { useRef, useState } from 'react';
 
 export function Toolbar() {
   const feedMode = useStore((s) => s.feedMode);
@@ -44,40 +46,62 @@ export function Toolbar() {
 
   const isNight = config.dayNight === 'night';
 
+  // Touch screens can't hover, so a tapped button briefly shows its name
+  // instead — it also confirms what the tap just did.
+  const [flashed, setFlashed] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>();
+  const flash = (id: string) => {
+    if (!isTouch()) return;
+    setFlashed(id);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashed(null), 1400);
+  };
+  const cls = (id: string, active = false) => [active ? 'active' : '', flashed === id ? 'flash' : ''].join(' ').trim() || undefined;
+
+  // The Fullscreen API is missing on iPhone (Safari and the app's web view),
+  // so the button only appears where it actually works.
+  const canFullscreen = document.fullscreenEnabled && !isNativeIOS();
+
   return (
-    <div className="toolbar" role="toolbar" aria-label="Aquarium controls">
+    <div className="toolbar" role="toolbar" aria-label="Aquarium controls" onClickCapture={(e) => {
+      const id = (e.target as HTMLElement).closest('button')?.dataset.id;
+      if (id) flash(id);
+    }}>
       <button
-        data-tip="Feed the fish (F)"
+        data-id="feed"
+        data-tip={withShortcut('Feed the fish', 'F')}
         aria-label="Feed the fish"
-        className={feedMode ? 'active' : ''}
+        className={cls('feed', feedMode)}
         aria-pressed={feedMode}
         onClick={() => set({ feedMode: !feedMode })}
       ><Icon name="pellets" /></button>
       <button
+        data-id="daynight"
+        className={cls('daynight')}
         data-tip={isNight ? 'Switch to day' : 'Switch to night'}
         aria-label={isNight ? 'Switch to day' : 'Switch to night'}
         onClick={() => setConfig({ dayNight: isNight ? 'day' : 'night' })}
       ><Icon name={isNight ? 'sun' : 'moon'} /></button>
       <button
-        data-tip="Cinematic camera (C)"
+        data-id="camera"
+        data-tip={withShortcut('Cinematic camera', 'C')}
         aria-label="Cinematic camera"
-        className={cameraMode === 'cinematic' ? 'active' : ''}
+        className={cls('camera', cameraMode === 'cinematic')}
         aria-pressed={cameraMode === 'cinematic'}
         onClick={() => set({ cameraMode: cameraMode === 'cinematic' ? 'orbit' : 'cinematic' })}
       ><Icon name="video" /></button>
-      <button data-tip={audioOn ? 'Mute' : 'Sound on'} aria-label="Sound" aria-pressed={audioOn} onClick={toggleAudio}>
+      <button data-id="sound" className={cls('sound')} data-tip={audioOn ? 'Mute' : 'Sound on'} aria-label="Sound" aria-pressed={audioOn} onClick={toggleAudio}>
         <Icon name={audioOn ? 'speaker' : 'speakerSlash'} />
       </button>
-      <button data-tip="Save a photo (P)" aria-label="Save a photo" onClick={takePhoto}><Icon name="camera" /></button>
+      <button data-id="photo" className={cls('photo')} data-tip={withShortcut('Save a photo', 'P')} aria-label="Save a photo" onClick={takePhoto}><Icon name="camera" /></button>
       <div className="divider" aria-hidden />
       <button
-        data-tip="Screensaver — hide everything (H)"
+        data-id="screensaver"
+        data-tip={withShortcut('Screensaver — hide everything', 'H')}
         aria-label="Screensaver"
         onClick={() => set({ uiHidden: true, cameraMode: 'cinematic', panelOpen: false, selectedFishKey: null, followFishKey: null })}
       ><Icon name="tv" /></button>
-      {/* The Fullscreen API doesn't exist in the iOS app's web view — and the
-          app is already full-screen there — so the button only renders on web. */}
-      {!isNativeIOS() && (
+      {canFullscreen && (
         <button
           data-tip="Fullscreen"
           aria-label="Fullscreen"
@@ -88,7 +112,7 @@ export function Toolbar() {
         ><Icon name="fullscreen" /></button>
       )}
       {!panelOpen && (
-        <button data-tip="Build your tank" aria-label="Build your tank" onClick={() => set({ panelOpen: true })}><Icon name="sliders" /></button>
+        <button data-id="build" className={cls('build')} data-tip="Build your tank" aria-label="Build your tank" onClick={() => set({ panelOpen: true })}><Icon name="sliders" /></button>
       )}
     </div>
   );

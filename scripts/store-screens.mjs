@@ -27,7 +27,7 @@ const DEVICE_NAME = devIdx >= 0 ? process.argv[devIdx + 1] : "iphone";
 const DEVICE = DEVICES[DEVICE_NAME];
 if (!DEVICE) throw new Error(`unknown --device "${DEVICE_NAME}" (expected iphone or ipad)`);
 
-const HIDE_UI = ".toolbar,.panel,.hud,.toast,.info-card,.open-panel{display:none !important}";
+const HIDE_UI = ".toolbar,.panel,.hud,.toast,.info-card,.welcome{display:none !important}";
 
 const SHOTS = [
   { file: "1_reef-hero.png", preset: "Reef Lagoon", hideUI: true, settle: 22 },
@@ -46,13 +46,15 @@ const browser = await puppeteer.launch({
 for (const shot of SHOTS) {
   const page = await browser.newPage();
   await page.setViewport({ width: DEVICE.width, height: DEVICE.height, deviceScaleFactor: DEVICE.scale });
+  // Skip the first-launch welcome card (src/ui/Welcome.tsx).
+  await page.evaluateOnNewDocument(() => localStorage.setItem("livingglass-welcome-v1", "1"));
   await page.goto("http://127.0.0.1:4174/", { waitUntil: "networkidle0" });
   await page.waitForFunction("window.__AQUARIUM_READY__ === true", { timeout: 30000 });
 
   // Open the builder if it isn't already (at phone widths it starts closed),
   // then pick the preset from the starter list.
   await page.evaluate(() => {
-    if (!document.querySelector(".panel")) document.querySelector(".open-panel")?.click();
+    if (!document.querySelector(".panel")) document.querySelector('.toolbar [aria-label="Build your tank"]')?.click();
   });
   await new Promise((r) => setTimeout(r, 400));
   const picked = await page.evaluate((name) => {

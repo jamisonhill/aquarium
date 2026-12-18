@@ -67,7 +67,9 @@ export const useStore = create<AppState>()(
       followFishKey: null,
       selectedFishKey: null,
       uiHidden: false,
-      panelOpen: window.matchMedia?.('(min-width: 900px)').matches ?? true,
+      // Starts closed on every device: the tank is the point, and the welcome
+      // card points to the toolbar's Build button for anyone who wants it.
+      panelOpen: false,
       showHud: false,
       reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
       feedMode: false,

@@ -13,9 +13,11 @@
 ## Next actions
 1. Watch App Review on both platforms; if rejected, Resolution Center → fix →
    bump `CURRENT_PROJECT_VERSION` → lane → audit screenshots → submit lane.
-2. Leaves + driftwood, SF Symbols-style icons and the tank-shell fit fix are
-   committed (not deployed to owl-host-1, not in the apps). Ship as 1.1.1
-   once 1.1.0 clears review (tvOS loops need a re-render for the shell fix).
+2. Waiting to ship as 1.1.1 (committed; not on owl-host-1, not in the apps):
+   leaves + driftwood, SF Symbols-style icons, tank-shell fit, and the UI/UX
+   pass (44pt targets, Dynamic Type, bottom sheet, welcome card, Send
+   Feedback). tvOS loops need a re-render for the shell fix. The privacy page
+   changed (Send Feedback section): the App Store privacy URL serves it.
 
 ## Release keys
 Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
@@ -33,6 +35,7 @@ Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
 - Release commands and deliver quirks: `docs/APPSTORE.md`.
 
 ## Invariants
-Vite `base: './'`, zero runtime network, all-procedural assets; the
+Vite `base: './'`, zero runtime network except a user-tapped Send Feedback
+(loads feedback.obedworks.com on demand only), all-procedural assets; the
 `__NATIVE_IOS__` / `__AQUARIUM_READY__` / `#capture=` seams; tvOS videos are
 gitignored.

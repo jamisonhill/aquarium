@@ -115,6 +115,10 @@ export class Engine {
   private disposed = false;
   private frameTimes: number[] = [];
   private feedMode = false;
+  // Screen area covered by UI (the builder panel), in CSS px, and the eased
+  // value actually applied — see setViewInset.
+  private viewInset = { right: 0, bottom: 0 };
+  private viewInsetNow = { right: 0, bottom: 0 };
   private lastCycleT = 0;
   // FPS + draw call counters for the dev HUD.
   stats = { fps: 60, drawCalls: 0, triangles: 0, fishCount: 0 };
@@ -198,6 +202,10 @@ export class Engine {
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
     this.rig.refit(); // portrait ↔ landscape changes the default framing
+    // A view offset is stored in pixels of the old size: re-apply it.
+    if (this.rig.camera.view?.enabled) {
+      this.rig.camera.setViewOffset(w, h, this.viewInsetNow.right / 2, this.viewInsetNow.bottom * 0.3, w, h);
+    }
     this.rebuildComposer(w, h);
   };
 
@@ -274,6 +282,42 @@ export class Engine {
     this.quality = QUALITY[resolved];
     this.applySize();
     if (this.config) this.applyConfig(this.config, true); // rebuild particles/fish caps
+  }
+
+  /**
+   * Keep the tank in view when UI covers part of the screen. `right` is the
+   * side panel's width, `bottom` the bottom sheet's height (CSS px). The
+   * camera's projection is shifted (setViewOffset) so the tank centers in the
+   * uncovered area. Nothing moves in the scene and aspect is unchanged, so
+   * fish picking and framing stay exact. Eased in advance() so opening the
+   * panel glides the view over instead of jumping.
+   */
+  setViewInset(right: number, bottom: number): void {
+    this.viewInset = { right: Math.max(0, right), bottom: Math.max(0, bottom) };
+  }
+
+  private applyViewInset(dt: number): void {
+    const now = this.viewInsetNow, target = this.viewInset;
+    if (Math.abs(now.right - target.right) < 0.5 && Math.abs(now.bottom - target.bottom) < 0.5) {
+      if (now.right === target.right && now.bottom === target.bottom) return;
+      now.right = target.right; now.bottom = target.bottom;
+    } else {
+      const k = this.simEnv.reducedMotion ? 1 : 1 - Math.exp(-8 * dt); // reduced motion: no glide
+      now.right += (target.right - now.right) * k;
+      now.bottom += (target.bottom - now.bottom) * k;
+    }
+    const cam = this.rig.camera;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    if (now.right < 0.5 && now.bottom < 0.5) {
+      cam.clearViewOffset();
+    } else {
+      // Full side-panel width (the tank recenters in the remaining width), but
+      // only part of a bottom sheet's height: a portrait tank already fills
+      // most of the screen, and shifting it by the full half-sheet would push
+      // its top off screen.
+      cam.setViewOffset(w, h, now.right / 2, now.bottom * 0.3, w, h);
+    }
   }
 
   setReducedMotion(on: boolean): void {
@@ -545,6 +589,7 @@ export class Engine {
    *  fixed dt by the capture driver (which needs stutter-free frame times). */
   advance(dt: number): void {
     this.stepSimulation(dt);
+    this.applyViewInset(dt);
     this.environment.update(this.dayFactor, this.rig.camera);
     this.rig.update(dt);
 

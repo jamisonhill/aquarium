@@ -7,7 +7,8 @@ import { ControlPanel } from './ui/ControlPanel';
 import { Toolbar } from './ui/Toolbar';
 import { InfoCard } from './ui/InfoCard';
 import { Hud } from './ui/Hud';
-import { Icon } from './ui/Icon';
+import { Welcome } from './ui/Welcome';
+import { isTouch, withShortcut } from './platform/input';
 import { useStore } from './state/store';
 import { getEngine } from './engine/engineRef';
 import { audioEngine } from './audio/AudioEngine';
@@ -73,7 +74,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [set]);
 
-  // While the UI is hidden, moving the pointer briefly reveals an exit button.
+  // While the UI is hidden, moving the pointer OR tapping briefly reveals an
+  // exit button. Touch screens have no hover, so a tap must work too — with
+  // movement alone, a phone user tapping the screen was stuck in screensaver.
   useEffect(() => {
     if (!uiHidden) return;
     const onMove = () => {
@@ -82,8 +85,10 @@ export default function App() {
       revealTimer.current = setTimeout(() => setRevealVisible(false), 2500);
     };
     window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerdown', onMove);
     return () => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onMove);
       clearTimeout(revealTimer.current);
     };
   }, [uiHidden]);
@@ -94,11 +99,17 @@ export default function App() {
       {!uiHidden && (
         <>
           <Toolbar />
-          {panelOpen ? <ControlPanel /> : (
-            <button className="open-panel" aria-label="Open tank builder" onClick={() => set({ panelOpen: true })}><Icon name="sliders" /></button>
-          )}
+          {/* Closed: the toolbar's "Build your tank" button reopens it. */}
+          {panelOpen && <ControlPanel />}
           <InfoCard />
-          {feedMode && <div className="feed-hint">Tap the water to drop food · press F to stop</div>}
+          {feedMode && (
+            <div className="feed-hint">
+              {isTouch()
+                ? 'Tap the water to drop food. Tap the food button again to stop.'
+                : 'Click the water to drop food · press F to stop'}
+            </div>
+          )}
+          <Welcome />
         </>
       )}
       {uiHidden && (
@@ -106,7 +117,7 @@ export default function App() {
           className={`reveal ${revealVisible ? 'visible' : ''}`}
           onClick={() => set({ uiHidden: false })}
         >
-          Show controls (H)
+          {withShortcut('Show Controls', 'H')}
         </button>
       )}
       {showHud && <Hud />}
