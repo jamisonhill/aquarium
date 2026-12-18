@@ -146,6 +146,10 @@ platform :tvos do
       # the listing text does not carry over from the iOS lane — tvOS needs its
       # own copy of the same metadata or the version can't be submitted.
       metadata_path: "./fastlane/metadata",
+      # tvOS gets its own "What's New": the shared release_notes.txt describes the
+      # iPhone/iPad controls, which the TV app does not have. An explicit option
+      # wins over the file deliver would read from metadata_path.
+      release_notes: { "en-US" => File.read(File.expand_path("release_notes_tvos.txt", __dir__)).strip },
       precheck_include_in_app_purchases: false,
       submit_for_review: false,
       force: true
