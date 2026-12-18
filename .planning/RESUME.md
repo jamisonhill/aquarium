@@ -13,9 +13,7 @@
 ## Next actions
 1. Watch App Review on both platforms; if rejected, Resolution Center → fix →
    bump `CURRENT_PROJECT_VERSION` → lane → audit screenshots → submit lane.
-2. Open question for Jamison: App Review contact email is still
-   jhill@mercyhillchurch.com (`review_information/email_address.txt`).
-3. Follow-ups in PROGRESS.md (flat plant leaves, gray driftwood, emoji toolbar).
+2. Follow-ups in PROGRESS.md (flat plant leaves, gray driftwood, emoji toolbar).
 
 ## Release keys
 Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
