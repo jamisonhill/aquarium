@@ -10,6 +10,18 @@
 
 default_platform(:ios)
 
+# xcodebuild flags that let archive/export authenticate with the same ASC API
+# key, so cloud signing can fetch the distribution certificate and profiles
+# without an Apple ID signed in to Xcode (export otherwise fails with
+# "No Accounts" / no "iOS Distribution" certificate). Values come from the
+# environment; this repo is public, so ids never go in here.
+def asc_auth_xcargs
+  "-allowProvisioningUpdates " \
+    "-authenticationKeyPath #{ENV.fetch('ASC_KEY_PATH')} " \
+    "-authenticationKeyID #{ENV.fetch('ASC_KEY_ID')} " \
+    "-authenticationKeyIssuerID #{ENV.fetch('ASC_ISSUER_ID')}"
+end
+
 def asc_api_key
   app_store_connect_api_key(
     key_id: ENV.fetch("ASC_KEY_ID"),
@@ -47,7 +59,8 @@ platform :ios do
       scheme: "LivingGlass",
       export_method: "app-store",
       output_directory: "../build/fastlane-ios",
-      xcargs: "-allowProvisioningUpdates SKIP_WEB_BUILD=1"
+      # gym passes xcargs to both archive and export.
+      xcargs: "#{asc_auth_xcargs} SKIP_WEB_BUILD=1"
     )
   end
 
@@ -61,6 +74,28 @@ platform :ios do
       screenshots_path: "./fastlane/screenshots",
       precheck_include_in_app_purchases: false,
       submit_for_review: false,
+      force: true
+    )
+  end
+
+  desc "Submit the prepared iOS version for review (nothing is uploaded)"
+  # Same reasoning as the tvOS submit lane below: the raw ASC API can no
+  # longer submit, and deliver's reviewSubmissions flow can. Every upload is
+  # skipped so the screenshots (deduped by hand after `release`) aren't
+  # duplicated again.
+  lane :submit do
+    deliver(
+      api_key: asc_api_key,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: true,
+      automatic_release: true,
+      precheck_include_in_app_purchases: false,
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: false
+      },
       force: true
     )
   end
@@ -95,7 +130,7 @@ platform :tvos do
       scheme: "LivingGlassTV",
       export_method: "app-store",
       output_directory: "../build/fastlane-tvos",
-      xcargs: "-allowProvisioningUpdates"
+      xcargs: asc_auth_xcargs
     )
   end
 
