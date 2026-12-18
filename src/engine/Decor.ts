@@ -65,6 +65,37 @@ function smoothSeams(geo: THREE.BufferGeometry): void {
   nor.needsUpdate = true;
 }
 
+// Knobble a wood tube: push each vertex in or out along its normal by layered
+// deterministic noise (no Math.random — see behavior-check.mjs), so branches
+// swell, pinch and carry lumps like real driftwood instead of reading as
+// smooth plumbing. `amount` is in world units (a fraction of the radius).
+function gnarl(geo: THREE.BufferGeometry, amount: number, seed = 1): THREE.BufferGeometry {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    // Slow swelling along the branch + smaller knots + fine ridges.
+    const n = 0.6 * Math.sin(x * 23 + seed) * Math.cos(z * 19 - y * 7)
+      + 0.3 * Math.sin(x * 71 + y * 53 + seed * 2.3) * Math.sin(z * 67 - seed)
+      + 0.1 * Math.sin((x + z) * 190 + y * 40);
+    const d = n * amount;
+    pos.setXYZ(i, x + nor.getX(i) * d, y + nor.getY(i) * d, z + nor.getZ(i) * d);
+  }
+  geo.computeVertexNormals();
+  smoothSeams(geo);
+  return geo;
+}
+
+// Wood material extras: the texture doubles as a bump map (tube UVs have no
+// poles, unlike the rocks), and the grain repeats along a branch's length
+// instead of stretching across it.
+function woodify(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  m.bumpMap = m.map;
+  m.bumpScale = 2.5;
+  m.map?.repeat.set(3, 1);
+  return m;
+}
+
 export class DecorSystem {
   group = new THREE.Group();
   private materials: THREE.Material[] = [];
@@ -97,13 +128,14 @@ export class DecorSystem {
       switch (id) {
         case 'driftwood': {
           // A main bough with two branches, arching across the left third.
-          const wood = this.mat({ map: woodTexture(), color: '#8a6844', roughness: 0.85 });
+          const wood = woodify(this.mat({ map: woodTexture(), color: '#a08e78', roughness: 0.85 }));
           const curve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(-halfW * 0.7, floorY, -halfD * 0.2),
             new THREE.Vector3(-halfW * 0.3, floorY + dims.height * 0.35, 0),
             new THREE.Vector3(halfW * 0.15, floorY + dims.height * 0.55, halfD * 0.25),
           ]);
-          const bough = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.02 * scale + 0.008, 7), wood);
+          const boughR = 0.02 * scale + 0.008;
+          const bough = new THREE.Mesh(gnarl(new THREE.TubeGeometry(curve, 72, boughR, 18), boughR * 0.3, 1), wood);
           this.group.add(bough);
           for (let b = 0; b < 2; b++) {
             const t0 = 0.35 + b * 0.3;
@@ -112,7 +144,8 @@ export class DecorSystem {
               p0,
               p0.clone().add(new THREE.Vector3((b ? 1 : -1) * halfW * 0.2, dims.height * 0.18, (b ? -1 : 1) * halfD * 0.25)),
             ]);
-            this.group.add(new THREE.Mesh(new THREE.TubeGeometry(branch, 8, 0.012 * scale + 0.004, 6), wood));
+            const branchR = 0.012 * scale + 0.004;
+            this.group.add(new THREE.Mesh(gnarl(new THREE.TubeGeometry(branch, 28, branchR, 12), branchR * 0.3, 2 + b), wood));
           }
           const mid = curve.getPoint(0.5);
           out.obstacles.push({ pos: mid, radius: 0.1 * scale });
@@ -122,14 +155,14 @@ export class DecorSystem {
         }
         case 'spider-wood': {
           // A short trunk with several thin roots fanning up and outward.
-          const wood = this.mat({ map: woodTexture(), color: '#6a5236', roughness: 0.9 });
+          const wood = woodify(this.mat({ map: woodTexture(), color: '#94806a', roughness: 0.9 }));
           const cx = halfW * 0.35, cz = -halfD * 0.1;
           const base = new THREE.Vector3(cx, floorY + 0.01, cz);
           const trunkTop = base.clone().add(new THREE.Vector3(0.02 * scale, dims.height * 0.2, 0.01 * scale));
           this.group.add(new THREE.Mesh(
-            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+            gnarl(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
               base, base.clone().add(new THREE.Vector3(0, dims.height * 0.09, 0)), trunkTop,
-            ]), 8, 0.014 * scale + 0.005, 6), wood));
+            ]), 24, 0.014 * scale + 0.005, 12), (0.014 * scale + 0.005) * 0.3, 4), wood));
           const spokes = 6;
           for (let i = 0; i < spokes; i++) {
             // Fan the branches around the trunk, each reaching to a different height.
@@ -141,7 +174,7 @@ export class DecorSystem {
               (trunkTop.x + tip.x) / 2 + Math.cos(ang) * 0.02, (trunkTop.y + tip.y) / 2,
               (trunkTop.z + tip.z) / 2 + Math.sin(ang) * 0.02);
             this.group.add(new THREE.Mesh(
-              new THREE.TubeGeometry(new THREE.CatmullRomCurve3([trunkTop, mid, tip]), 8, 0.007 * scale + 0.002, 5), wood));
+              gnarl(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([trunkTop, mid, tip]), 24, 0.007 * scale + 0.002, 8), (0.007 * scale + 0.002) * 0.3, 5 + i), wood));
             out.anchors.push(tip);
           }
           out.obstacles.push({ pos: trunkTop.clone(), radius: 0.07 * scale });
@@ -150,7 +183,7 @@ export class DecorSystem {
         }
         case 'driftwood-stump': {
           // A gnarled stump with roots splaying down into the sand.
-          const wood = this.mat({ map: woodTexture(), color: '#5f4a30', roughness: 0.92 });
+          const wood = woodify(this.mat({ map: woodTexture(), color: '#88745c', roughness: 0.92 }));
           const cx = -halfW * 0.35, cz = halfD * 0.25;
           const R = 0.06 * scale + 0.02, H = 0.09 * scale + 0.03;
           const stump = new THREE.Mesh(displace(new THREE.CylinderGeometry(R * 0.85, R, H, 28, 8), 0.12, 3), wood);
@@ -164,7 +197,7 @@ export class DecorSystem {
             const end = new THREE.Vector3(cx + Math.cos(ang) * reach, floorY + 0.008, cz + Math.sin(ang) * reach);
             const mid = new THREE.Vector3((start.x + end.x) / 2, floorY + H * 0.15, (start.z + end.z) / 2);
             this.group.add(new THREE.Mesh(
-              new THREE.TubeGeometry(new THREE.CatmullRomCurve3([start, mid, end]), 8, 0.01 * scale + 0.003, 5), wood));
+              gnarl(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([start, mid, end]), 24, 0.01 * scale + 0.003, 10), (0.01 * scale + 0.003) * 0.3, 11 + i), wood));
           }
           out.obstacles.push({ pos: stump.position.clone(), radius: R * 1.3 });
           out.shelters.push(new THREE.Vector3(cx, floorY + 0.02, cz + R + 0.03)); // hollow beneath the roots
@@ -173,10 +206,10 @@ export class DecorSystem {
         }
         case 'hollow-log': {
           // An open-ended tube lying on its side — DoubleSide so the bore shows.
-          const wood = this.mat({ map: woodTexture(), color: '#7a5c3a', roughness: 0.9, side: THREE.DoubleSide });
+          const wood = woodify(this.mat({ map: woodTexture(), color: '#9a8670', roughness: 0.9, side: THREE.DoubleSide }));
           const R = 0.06 * scale + 0.03, len = 0.26 * scale + 0.08;
           const cx = halfW * 0.1, cz = halfD * 0.2;
-          const log = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.05, len, 14, 1, true), wood);
+          const log = new THREE.Mesh(gnarl(new THREE.CylinderGeometry(R, R * 1.05, len, 32, 12, true), R * 0.12, 17), wood);
           log.rotation.z = Math.PI / 2; // lay the length along X
           log.rotation.y = 0.2;         // slight angle so it doesn't read as a pipe
           log.position.set(cx, floorY + R * 0.85, cz);
@@ -195,7 +228,7 @@ export class DecorSystem {
         }
         case 'log-arch': {
           // A hollow log bowed into an archway fish swim under and through.
-          const wood = this.mat({ map: woodTexture(), color: '#6f5232', roughness: 0.9, side: THREE.DoubleSide });
+          const wood = woodify(this.mat({ map: woodTexture(), color: '#927e66', roughness: 0.9, side: THREE.DoubleSide }));
           const cx = -halfW * 0.2, cz = -halfD * 0.05;
           const R = 0.05 * scale + 0.022;
           const foot = 0.14 * scale + 0.05, rise = 0.1 * scale + 0.05, lean = halfD * 0.05;
@@ -205,7 +238,7 @@ export class DecorSystem {
             new THREE.Vector3(cx + foot * 0.4, floorY + rise, cz - lean),
             new THREE.Vector3(cx + foot, floorY + R * 0.9, cz),
           ]);
-          this.group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, R, 12, false), wood));
+          this.group.add(new THREE.Mesh(gnarl(new THREE.TubeGeometry(curve, 72, R, 20, false), R * 0.25, 19), wood));
           out.obstacles.push({ pos: curve.getPoint(0.06), radius: R * 1.1 }); // footings only,
           out.obstacles.push({ pos: curve.getPoint(0.94), radius: R * 1.1 }); // leave the arch open
           out.shelters.push(curve.getPoint(0.5).setY(floorY + R * 0.7));

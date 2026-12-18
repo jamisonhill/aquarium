@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import type { FloraDef } from '../types';
 import { floraById } from '../data/flora';
 import { applyUnderwater } from './shaders';
+import { leafTexture, bladeTexture } from './textures';
 import { CurrentField } from './CurrentField';
 
 const _m = new THREE.Matrix4();
@@ -23,6 +24,7 @@ const _c = new THREE.Color();
 class GeoAccum {
   positions: number[] = [];
   normals: number[] = [];
+  uvs: number[] = [];
   colors: number[] = [];
   sway: number[] = [];
   phase: number[] = [];
@@ -34,9 +36,10 @@ class GeoAccum {
   // darker toward the base (cheap baked occlusion: the root of a plant sits in
   // its own shadow) and, on leaves, lighter along the midrib than the edges.
   add(geo: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.Color, swayFn: (x: number, y: number, z: number) => number, phase: number): void {
-    const isLeaf = geo === leafTemplate;
+    const isLeaf = geo === leafTemplate || geo === leafTemplateHi;
     const pos = geo.getAttribute('position');
     const nor = geo.getAttribute('normal');
+    const uv = geo.getAttribute('uv'); // every template has UVs; plants map their leaf texture with them
     const normalMat = new THREE.Matrix3().getNormalMatrix(matrix);
     const v = new THREE.Vector3();
     const n = new THREE.Vector3();
@@ -46,6 +49,7 @@ class GeoAccum {
       n.set(nor.getX(i), nor.getY(i), nor.getZ(i)).applyMatrix3(normalMat).normalize();
       this.positions.push(v.x, v.y, v.z);
       this.normals.push(n.x, n.y, n.z);
+      this.uvs.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
       const base = 0.62 + 0.38 * THREE.MathUtils.clamp(ly + 0.5, 0, 1);
       const rib = isLeaf ? 1.1 - 0.5 * Math.abs(lx) : 1;
       const k = base * rib;
@@ -63,6 +67,7 @@ class GeoAccum {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
     g.setAttribute('aPhase', new THREE.Float32BufferAttribute(this.phase, 1));
@@ -76,6 +81,20 @@ const bladeTemplate = new THREE.PlaneGeometry(1, 1, 1, 6);       // tall blade, 
 const leafTemplate = (() => {
   // A pointed leaf: plane pinched at both ends by shaping X by Y.
   const g = new THREE.PlaneGeometry(1, 1, 2, 7);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) + 0.5; // 0..1 along leaf
+    p.setX(i, p.getX(i) * Math.sin(Math.PI * Math.min(1, y * 1.05)));
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+// Smoother leaf for rosettes and floating plants: more segments across and
+// along, so the pinched outline reads as a curved edge instead of facets.
+// Moss keeps the low-res leafTemplate: its sway draws one Math.random per
+// vertex, and placement shares that stream (see behavior-check.mjs).
+const leafTemplateHi = (() => {
+  const g = new THREE.PlaneGeometry(1, 1, 8, 16);
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i) + 0.5; // 0..1 along leaf
@@ -113,6 +132,13 @@ const tentacleTemplate = latheTemplate((t) => {
 // Acropora tips are blunt (the growing axial corallite), not pointed.
 const branchTemplate = latheTemplate((t) => 0.26 * (1 - 0.25 * t) * (t > 0.96 ? Math.sqrt(Math.max(0, 1 - ((t - 0.96) / 0.04) ** 2)) : 1), 16, 10);
 const sphereTemplate = new THREE.SphereGeometry(0.5, 18, 12);
+// Plant surface textures, shared by every plant and built once at module load.
+// Creating them inside rebuild() would draw Math.random for their UUIDs and
+// shift where every later plant lands (see behavior-check.mjs).
+const LEAF_MAP = leafTexture();   // broad leaves: midrib + branching veins
+const BLADE_MAP = bladeTexture(); // grass-like blades: parallel veins
+const LEAF_KINDS = new Set(['rosette', 'moss', 'floating']);
+const BLADE_KINDS = new Set(['stem', 'carpet']);
 const cylTemplate = new THREE.CylinderGeometry(0.5, 0.6, 1, 12, 3);
 // Brain coral: a dome with meandering grooves pressed into it (deterministic
 // interference of sines — no Math.random, see behavior-check.mjs).
@@ -249,6 +275,9 @@ export class FloraSystem {
 
       const geo = acc.build();
       const mat = new THREE.MeshStandardMaterial({
+        // Plants get a vein texture (grayscale, tinted by the vertex colors);
+        // corals and anemones stay smooth living tissue.
+        map: LEAF_KINDS.has(def.kind) ? LEAF_MAP : BLADE_KINDS.has(def.kind) ? BLADE_MAP : null,
         vertexColors: true,
         roughness: 0.75,
         metalness: 0,
@@ -318,7 +347,7 @@ export class FloraSystem {
             new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * lean, -ang, Math.cos(ang) * lean, 'YXZ')),
             new THREE.Vector3(h * (def.id === 'amazon-sword' ? 0.3 : def.id === 'anubias' ? 0.55 : 0.35), h, 1)
           );
-          acc.add(leafTemplate, _m, _c.copy(pick()).multiplyScalar(0.75 + Math.random() * 0.5), byHeight, phase + l * 0.11);
+          acc.add(leafTemplateHi, _m, _c.copy(pick()).multiplyScalar(0.75 + Math.random() * 0.5), byHeight, phase + l * 0.11);
         }
         break;
       }
@@ -358,7 +387,7 @@ export class FloraSystem {
             new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.15, -ang, 0, 'YXZ')),
             new THREE.Vector3(0.03, 0.035, 1)
           );
-          acc.add(leafTemplate, _m, _c.copy(pick()), () => 0.15, phase);
+          acc.add(leafTemplateHi, _m, _c.copy(pick()), () => 0.15, phase);
         }
         for (let r = 0; r < 5; r++) {
           const len = 0.05 + Math.random() * H;

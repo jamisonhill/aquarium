@@ -387,8 +387,16 @@ export function radialSpriteTexture(inner: string, outer: string, ring = false):
 
 // Wood grain for driftwood.
 export function woodTexture(): THREE.Texture {
-  const [c, ctx] = makeCanvas(256, 256);
-  ctx.fillStyle = '#4a3826'; ctx.fillRect(0, 0, 256, 256);
+  // Waterlogged driftwood: pale, weathered tan with deep dark grain grooves.
+  // (It used to be painted dark brown, which, multiplied by a brown tint and
+  // the blue water, read as a flat gray pipe.) The luminance also serves as the
+  // bump map: dark grooves sink, pale ridges stand up.
+  // 2× canvas, painted in the original 256 logical space.
+  const [c, ctx] = makeCanvas(512, 512);
+  ctx.scale(2, 2);
+  ctx.fillStyle = '#c9a77c'; ctx.fillRect(0, 0, 256, 256);
+  // Original grain strokes. The Math.random draw count must stay exactly as
+  // it was: decor placement shares the random stream (behavior-check.mjs).
   for (let i = 0; i < 60; i++) {
     ctx.strokeStyle = `rgba(${Math.floor(rand(30, 90))},${Math.floor(rand(22, 60))},${Math.floor(rand(12, 38))},${rand(0.3, 0.7)})`;
     ctx.lineWidth = rand(1, 4);
@@ -397,6 +405,36 @@ export function woodTexture(): THREE.Texture {
     ctx.moveTo(0, y);
     for (let x = 0; x <= 256; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.05 + i) * rand(2, 9));
     ctx.stroke();
+  }
+  // Added detail, from a local seeded RNG (never Math.random):
+  let seed = 777;
+  const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  // Pale weathered ridges between the grooves — sun-bleached wood.
+  for (let i = 0; i < 70; i++) {
+    ctx.strokeStyle = `rgba(232,214,186,${0.15 + r() * 0.25})`;
+    ctx.lineWidth = 0.6 + r() * 1.6;
+    const y = r() * 256;
+    ctx.beginPath(); ctx.moveTo(0, y);
+    for (let x = 0; x <= 256; x += 16) ctx.lineTo(x, y + Math.sin(x * 0.04 + i * 1.7) * (1 + r() * 4));
+    ctx.stroke();
+  }
+  // Fine dark checking (short cracks along the grain).
+  ctx.lineWidth = 0.8;
+  for (let i = 0; i < 120; i++) {
+    ctx.strokeStyle = `rgba(30,20,10,${0.25 + r() * 0.35})`;
+    const x = r() * 256, y = r() * 256, len = 6 + r() * 22;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y + (r() - 0.5) * 2); ctx.stroke();
+  }
+  // Knots: dark eyes with grain rings swirling around them.
+  for (let k = 0; k < 4; k++) {
+    const kx = 20 + r() * 216, ky = 20 + r() * 216, kr = 3 + r() * 5;
+    for (let ring = 4; ring >= 1; ring--) {
+      ctx.strokeStyle = `rgba(50,32,16,${0.12 * ring})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(kx, ky, kr * ring * 0.9 + 2, kr * ring * 0.45 + 1, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(35,22,10,0.85)';
+    ctx.beginPath(); ctx.ellipse(kx, ky, kr, kr * 0.6, 0, 0, Math.PI * 2); ctx.fill();
   }
   return toTexture(c, 2);
 }
@@ -429,4 +467,82 @@ export function rockTexture(base = '#6a6a66'): THREE.Texture {
     ctx.beginPath(); ctx.ellipse(r() * 256, r() * 256, 10 + r() * 30, 6 + r() * 18, r() * Math.PI, 0, Math.PI * 2); ctx.fill();
   }
   return toTexture(c, 2);
+}
+
+// ── Plant leaves ──
+// Grayscale (multiplied by each leaf's vertex color), drawn for the template
+// UVs: u across the leaf (0..1, midrib at 0.5), v from base (0) to tip (1);
+// canvas top = tip. Deterministic (seeded RNG, never Math.random).
+export function leafTexture(): THREE.Texture {
+  const W = 128, H = 256;
+  const [c, ctx] = makeCanvas(W, H);
+  let seed = 4242;
+  const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+  // Lamina: slightly darker toward the margins, where the leaf thins and curls.
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, '#9a9a9a'); g.addColorStop(0.5, '#e6e6e6'); g.addColorStop(1, '#9a9a9a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // Fine mottling — living tissue is never a flat color.
+  for (let i = 0; i < 500; i++) {
+    ctx.fillStyle = r() < 0.5 ? `rgba(255,255,255,${0.04 + r() * 0.06})` : `rgba(0,0,0,${0.04 + r() * 0.06})`;
+    ctx.beginPath(); ctx.arc(r() * W, r() * H, 1 + r() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Side veins: pairs branching off the midrib, sweeping up toward the tip.
+  ctx.lineCap = 'round';
+  for (let y = H - 10; y > 14; y -= 15 + r() * 4) {
+    for (const dir of [-1, 1]) {
+      ctx.strokeStyle = `rgba(255,255,255,${0.55 + r() * 0.15})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, y);
+      ctx.quadraticCurveTo(W / 2 + dir * W * 0.22, y - 10, W / 2 + dir * W * 0.46, y - 34);
+      ctx.stroke();
+      // A thin dark line beside each vein reads as the groove it sits in.
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, y + 2);
+      ctx.quadraticCurveTo(W / 2 + dir * W * 0.22, y - 8, W / 2 + dir * W * 0.46, y - 31);
+      ctx.stroke();
+    }
+  }
+
+  // Midrib: a pale raised line, widest at the base and fading at the tip.
+  const mg = ctx.createLinearGradient(0, H, 0, 0);
+  mg.addColorStop(0, 'rgba(255,255,255,1)'); mg.addColorStop(1, 'rgba(255,255,255,0.4)');
+  ctx.strokeStyle = mg; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(W / 2, H); ctx.lineTo(W / 2, 0); ctx.stroke();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Grass-like blades (vallisneria, hairgrass): fine parallel veins running
+// base→tip, a slightly paler center, darker edges. Same UV convention.
+export function bladeTexture(): THREE.Texture {
+  const W = 64, H = 256;
+  const [c, ctx] = makeCanvas(W, H);
+  let seed = 9001;
+  const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, '#a4a4a4'); g.addColorStop(0.5, '#e4e4e4'); g.addColorStop(1, '#a4a4a4');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let x = 4; x < W; x += 6 + r() * 3) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.2 + r() * 0.2})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + (r() - 0.5) * 2, 0); ctx.stroke();
+  }
+  // Faint cross-banding where the blade has flexed.
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.05})`;
+    ctx.fillRect(0, r() * H, W, 2 + r() * 6);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }
