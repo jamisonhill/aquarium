@@ -1,5 +1,9 @@
-Every ambient scene has been re-rendered with a locked camera.
+A new look for every tank.
 
-The previous loops slowly drifted backward as they played, letting the dark room creep in around the tank and leaving a visible seam where the minute repeated. Each scene now holds one steady, hand-picked framing from the first frame to the last, so the loop repeats invisibly.
+Fish have been rebuilt with smoother bodies, real glossy eyes, and translucent fins with visible rays. Their skin now catches the light, with fine scale texture and the shimmer of iridescent species like tetras and tangs.
 
-The three largest tanks — Tang Highway, Reef Lagoon, and Amazon Community — are framed right up against the glass, filling the screen edge to edge with water. Blackwater Stream, Betta Oasis, and Nano Planted are composed as whole aquariums, lit in a quiet dark room.
+Rocks are now detailed natural stone, corals have rounded living forms, and plants are shaded from root to tip. Lighting was reworked to give the water real depth: richer color, soft shadows beneath rocks and fish, and gentle shading where things meet the sand.
+
+On iPhone, the tank now fills more of the screen when you hold your phone upright.
+
+Fish behave exactly as before. Schooling, feeding, and resting are unchanged.
