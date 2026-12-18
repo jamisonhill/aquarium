@@ -11,6 +11,7 @@ import { stockingWarnings, totalBioload } from '../data/compatibility';
 import { encodeShareUrl } from '../state/share';
 import { isNativeIOS, nativeShare } from '../platform/native';
 import type { SpeciesDef, FloraDef } from '../types';
+import { Icon } from './Icon';
 
 type Tab = 'tank' | 'fish' | 'flora' | 'decor' | 'saved' | 'settings';
 
@@ -24,8 +25,8 @@ export function ControlPanel() {
   return (
     <aside className="panel" aria-label="Tank builder">
       <div className="panel-head">
-        <h1>🐠 {config.name || 'My Aquarium'}</h1>
-        <button className="close" aria-label="Close panel" onClick={() => set({ panelOpen: false })}>✕</button>
+        <h1 className="lbl"><Icon name="fish" size={22} />{config.name || 'My Aquarium'}</h1>
+        <button className="close" aria-label="Close panel" onClick={() => set({ panelOpen: false })}><Icon name="xmark" size={18} /></button>
       </div>
       <nav className="tabs" aria-label="Panel sections">
         {(
@@ -69,8 +70,8 @@ function TankTab() {
       <div className="section">
         <h2>Water type</h2>
         <div className="seg" role="radiogroup" aria-label="Water type">
-          <button className={!isSalt ? 'active' : ''} onClick={() => setWater('freshwater')}>🌿 Freshwater</button>
-          <button className={isSalt ? 'active' : ''} onClick={() => setWater('saltwater')}>🪸 Saltwater</button>
+          <button className={!isSalt ? 'active' : ''} onClick={() => setWater('freshwater')}><span className="lbl"><Icon name="leaf" size={16} />Freshwater</span></button>
+          <button className={isSalt ? 'active' : ''} onClick={() => setWater('saltwater')}><span className="lbl"><Icon name="waves" size={16} />Saltwater</span></button>
         </div>
         {Object.keys(config.fish).length > 0 && (
           <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '6px 2px 0' }}>
@@ -132,9 +133,9 @@ function TankTab() {
       <div className="section">
         <h2>Lighting mood</h2>
         <div className="seg">
-          {([['daylight', '☀️ Daylight'], ['warm', '🌅 Warm'], ['actinic', '💙 Actinic'], ['blackwater', '🍂 Blackwater']] as const).map(([id, label]) => (
+          {([['daylight', 'sun', 'Daylight'], ['warm', 'sunHorizon', 'Warm'], ['actinic', 'lightbulb', 'Actinic'], ['blackwater', 'drop', 'Blackwater']] as const).map(([id, icon, label]) => (
             <button key={id} className={config.lighting === id ? 'active' : ''} onClick={() => setConfig({ lighting: id })}>
-              {label}
+              <span className="lbl"><Icon name={icon} size={16} />{label}</span>
             </button>
           ))}
         </div>
@@ -168,7 +169,7 @@ function TankTab() {
           ))}
         </div>
         <div className="row-actions" style={{ marginTop: 10 }}>
-          <button className="btn primary" onClick={randomize}>🎲 Surprise me</button>
+          <button className="btn primary" onClick={randomize}><span className="lbl"><Icon name="dice" size={16} />Surprise me</span></button>
         </div>
       </div>
     </>
@@ -422,7 +423,7 @@ function SavedTab() {
           <div className="saved-row" key={n}>
             <span className="s-name">{n}</span>
             <button className="btn" onClick={() => loadTank(n)}>Load</button>
-            <button className="btn danger" aria-label={`Delete ${n}`} onClick={() => deleteTank(n)}>🗑</button>
+            <button className="btn danger" aria-label={`Delete ${n}`} onClick={() => deleteTank(n)}><Icon name="trash" size={16} /></button>
           </div>
         ))}
       </div>
@@ -442,7 +443,7 @@ function SavedTab() {
             }
           }}
         >
-          🔗 Copy share link
+          <span className="lbl"><Icon name="link" size={16} />Copy share link</span>
         </button>
       </div>
     </>
@@ -479,10 +480,10 @@ function SettingsTab() {
         <h2>Sound</h2>
         <div className="seg">
           <button className={audioOn ? 'active' : ''} onClick={() => set({ audioOn: !audioOn })}>
-            {audioOn ? '🔊 Ambience on' : '🔇 Muted'}
+            <span className="lbl"><Icon name={audioOn ? 'speaker' : 'speakerSlash'} size={16} />{audioOn ? 'Ambience on' : 'Muted'}</span>
           </button>
           <button className={musicOn ? 'active' : ''} onClick={() => set({ musicOn: !musicOn })}>
-            {musicOn ? '🎵 Music on' : '🎵 Music off'}
+            <span className="lbl"><Icon name="music" size={16} />{musicOn ? 'Music on' : 'Music off'}</span>
           </button>
         </div>
         <div className="slider-row" style={{ marginTop: 10 }}>
@@ -499,10 +500,10 @@ function SettingsTab() {
         <h2>Comfort</h2>
         <div className="seg">
           <button className={reducedMotion ? 'active' : ''} onClick={() => set({ reducedMotion: !reducedMotion })}>
-            {reducedMotion ? '🐢 Calm motion on' : 'Calm motion off'}
+            <span className="lbl"><Icon name="tortoise" size={16} />{reducedMotion ? 'Calm motion on' : 'Calm motion off'}</span>
           </button>
           <button className={showHud ? 'active' : ''} onClick={() => set({ showHud: !showHud })}>
-            {showHud ? '📈 Perf HUD on' : 'Perf HUD off'}
+            <span className="lbl"><Icon name="chart" size={16} />{showHud ? 'Perf HUD on' : 'Perf HUD off'}</span>
           </button>
         </div>
       </div>

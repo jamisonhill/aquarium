@@ -4,6 +4,7 @@ import { useStore } from '../state/store';
 import { getEngine } from '../engine/engineRef';
 import { audioEngine } from '../audio/AudioEngine';
 import { isNativeIOS, nativeSaveImage } from '../platform/native';
+import { Icon } from './Icon';
 
 export function Toolbar() {
   const feedMode = useStore((s) => s.feedMode);
@@ -27,7 +28,7 @@ export function Toolbar() {
     a.href = url;
     a.download = `aquarium-${(config.name || 'tank').replace(/\s+/g, '-').toLowerCase()}.png`;
     a.click();
-    showToast('Saved a snapshot 📸');
+    showToast('Saved a snapshot');
   };
 
   const toggleAudio = async () => {
@@ -47,42 +48,47 @@ export function Toolbar() {
     <div className="toolbar" role="toolbar" aria-label="Aquarium controls">
       <button
         data-tip="Feed the fish (F)"
+        aria-label="Feed the fish"
         className={feedMode ? 'active' : ''}
         aria-pressed={feedMode}
         onClick={() => set({ feedMode: !feedMode })}
-      >🫘</button>
+      ><Icon name="pellets" /></button>
       <button
         data-tip={isNight ? 'Switch to day' : 'Switch to night'}
+        aria-label={isNight ? 'Switch to day' : 'Switch to night'}
         onClick={() => setConfig({ dayNight: isNight ? 'day' : 'night' })}
-      >{isNight ? '☀️' : '🌙'}</button>
+      ><Icon name={isNight ? 'sun' : 'moon'} /></button>
       <button
         data-tip="Cinematic camera (C)"
+        aria-label="Cinematic camera"
         className={cameraMode === 'cinematic' ? 'active' : ''}
         aria-pressed={cameraMode === 'cinematic'}
         onClick={() => set({ cameraMode: cameraMode === 'cinematic' ? 'orbit' : 'cinematic' })}
-      >🎥</button>
-      <button data-tip={audioOn ? 'Mute' : 'Sound on'} aria-pressed={audioOn} onClick={toggleAudio}>
-        {audioOn ? '🔊' : '🔇'}
+      ><Icon name="video" /></button>
+      <button data-tip={audioOn ? 'Mute' : 'Sound on'} aria-label="Sound" aria-pressed={audioOn} onClick={toggleAudio}>
+        <Icon name={audioOn ? 'speaker' : 'speakerSlash'} />
       </button>
-      <button data-tip="Save a photo (P)" onClick={takePhoto}>📸</button>
+      <button data-tip="Save a photo (P)" aria-label="Save a photo" onClick={takePhoto}><Icon name="camera" /></button>
       <div className="divider" aria-hidden />
       <button
         data-tip="Screensaver — hide everything (H)"
+        aria-label="Screensaver"
         onClick={() => set({ uiHidden: true, cameraMode: 'cinematic', panelOpen: false, selectedFishKey: null, followFishKey: null })}
-      >🖥️</button>
+      ><Icon name="tv" /></button>
       {/* The Fullscreen API doesn't exist in the iOS app's web view — and the
           app is already full-screen there — so the button only renders on web. */}
       {!isNativeIOS() && (
         <button
           data-tip="Fullscreen"
+          aria-label="Fullscreen"
           onClick={() => {
             if (document.fullscreenElement) void document.exitFullscreen();
             else void document.documentElement.requestFullscreen?.();
           }}
-        >⛶</button>
+        ><Icon name="fullscreen" /></button>
       )}
       {!panelOpen && (
-        <button data-tip="Build your tank" onClick={() => set({ panelOpen: true })}>🛠️</button>
+        <button data-tip="Build your tank" aria-label="Build your tank" onClick={() => set({ panelOpen: true })}><Icon name="sliders" /></button>
       )}
     </div>
   );

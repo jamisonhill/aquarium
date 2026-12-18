@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useStore } from '../state/store';
 import { speciesById } from '../data/species';
+import { Icon } from './Icon';
 
 export function InfoCard() {
   const selectedFishKey = useStore((s) => s.selectedFishKey);
@@ -22,7 +23,7 @@ export function InfoCard() {
 
   return (
     <div className="info-card" role="dialog" aria-label={`About this ${sp.common}`}>
-      <button className="close" aria-label="Close" onClick={() => set({ selectedFishKey: null, followFishKey: null })}>✕</button>
+      <button className="close" aria-label="Close" onClick={() => set({ selectedFishKey: null, followFishKey: null })}><Icon name="xmark" size={18} /></button>
       <h3>{petName ? `${petName} the ${sp.common}` : sp.common}</h3>
       <div className="sci">{sp.scientific}</div>
       <div className="chips">
@@ -56,7 +57,7 @@ export function InfoCard() {
           className="btn"
           onClick={() => set({ followFishKey: following ? null : selectedFishKey, cameraMode: following ? 'orbit' : 'follow' })}
         >
-          {following ? '👁 Stop following' : '👁 Follow'}
+          <span className="lbl"><Icon name={following ? 'eyeSlash' : 'eye'} size={16} />{following ? 'Stop following' : 'Follow'}</span>
         </button>
       </div>
     </div>

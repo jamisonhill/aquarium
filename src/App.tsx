@@ -7,6 +7,7 @@ import { ControlPanel } from './ui/ControlPanel';
 import { Toolbar } from './ui/Toolbar';
 import { InfoCard } from './ui/InfoCard';
 import { Hud } from './ui/Hud';
+import { Icon } from './ui/Icon';
 import { useStore } from './state/store';
 import { getEngine } from './engine/engineRef';
 import { audioEngine } from './audio/AudioEngine';
@@ -94,7 +95,7 @@ export default function App() {
         <>
           <Toolbar />
           {panelOpen ? <ControlPanel /> : (
-            <button className="open-panel" aria-label="Open tank builder" onClick={() => set({ panelOpen: true })}>🛠️</button>
+            <button className="open-panel" aria-label="Open tank builder" onClick={() => set({ panelOpen: true })}><Icon name="sliders" /></button>
           )}
           <InfoCard />
           {feedMode && <div className="feed-hint">Tap the water to drop food · press F to stop</div>}
