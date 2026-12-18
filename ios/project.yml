@@ -15,7 +15,7 @@ settings:
     # separately: 1.0.1 ships to tvOS (re-rendered scene loops) while iOS 1.0.0
     # is still in review. Only run the tvos lane until iOS 1.0.0 clears.
     MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "5"
 
 targets:
   LivingGlass:
