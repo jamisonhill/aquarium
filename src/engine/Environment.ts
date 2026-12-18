@@ -3,6 +3,7 @@
 // substrate, glass and background. (RESEARCH.md Area 1.)
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BackgroundId, LightingMood, SubstrateId, WaterType } from '../types';
 import { backgroundTexture, radialSpriteTexture, substrateTexture } from './textures';
 import { SharedUniforms, applyUnderwater, glslNoise } from './shaders';
@@ -80,9 +81,12 @@ const surfaceFrag = /* glsl */ `
 // ── God rays: additive soft beams hanging from the surface ──
 const rayVert = /* glsl */ `
   varying vec2 vUv;
+  varying vec3 vWorld;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorld = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 const rayFrag = /* glsl */ `
@@ -91,8 +95,15 @@ const rayFrag = /* glsl */ `
   uniform float uIntensity;
   uniform float uSeed;
   uniform vec3 uColor;
+  uniform vec4 uWater; // halfW, halfD, floorY, surfaceY: the water volume
+  varying vec3 vWorld;
   ${glslNoise}
   void main() {
+    // Rays are camera-facing cards, so from an angle a wide one near a wall
+    // swings out past the glass (or above the waterline). Light only exists
+    // inside the water: clip to the volume.
+    if (abs(vWorld.x) > uWater.x || abs(vWorld.z) > uWater.y ||
+        vWorld.y < uWater.z || vWorld.y > uWater.w) discard;
     // Horizontal: soft gaussian beam. Vertical: bright at surface, fading down.
     float x = vUv.x - 0.5;
     float beam = exp(-x * x * 18.0);
@@ -191,6 +202,20 @@ export class EnvironmentSystem {
     const { halfW, halfD, height, floorY, surfaceY } = dims;
     this.fill.position.set(0, surfaceY + 0.3, halfD * 2);
 
+    // — Tank shell geometry, defined ONCE. Every part below (sand bed, glass,
+    //   frame, plinth, background) is placed from these edges, so they meet
+    //   exactly instead of each carrying its own fudge factor (which left the
+    //   back panel poking past the rim and a gap above the plinth).
+    //   Glass is zero-thickness at x = ±halfW, z = ±halfD.
+    const bedDepth = 0.035 + height * 0.03;       // sand bed below the nominal floor
+    const glassBottom = floorY - bedDepth;         // glass, frame and plinth meet here
+    const glassTop = floorY + height * 1.06;       // top rim
+    const glassH = glassTop - glassBottom;
+    const glassMidY = (glassTop + glassBottom) / 2;
+    // Surfaces that sit against the glass are pulled in by half a millimeter
+    // so they never share a plane with it (coplanar faces z-fight).
+    const INSET = 0.0005;
+
     // — Sun shadow frustum, fitted tightly around the tank so the shadow map's
     //   texels are spent on the tank (soft contact shadows under rocks, wood
     //   and fish) rather than empty room. Enabled per quality tier by Engine.
@@ -216,17 +241,47 @@ export class EnvironmentSystem {
     //   with the blue-shift building across the tank's depth.
     this.fog.density = (this.mood.fogDensity * 0.3) / Math.max(0.35, halfW);
 
-    // — Substrate: a gently duned plane —
+    // — Substrate: a sand bed that fills the tank wall to wall —
+    //   A duned top surface plus four side walls running from the dunes down
+    //   to the bottom of the glass, so the sand meets the glass on every side
+    //   and its cut face shows through the panes like a real tank's.
     {
       const tex = substrateTexture(substrate);
+      const sx = halfW - INSET, sz = halfD - INSET;
+      // Dune height above the nominal floor (local units; the mesh sits at
+      // floorY). Bounded to ±0.02, always well above the bed bottom.
+      const dune = (x: number, z: number) => Math.sin(x * 9 + 2) * Math.cos(z * 7) * 0.008 + Math.sin(x * 3.2) * 0.012;
+
       const seg = 48;
-      const geo = new THREE.PlaneGeometry(halfW * 2, halfD * 2, seg, Math.round(seg * (halfD / halfW)));
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), z = pos.getZ(i);
-        pos.setY(i, Math.sin(x * 9 + 2) * Math.cos(z * 7) * 0.008 + Math.sin(x * 3.2) * 0.012);
-      }
+      const top = new THREE.PlaneGeometry(sx * 2, sz * 2, seg, Math.round(seg * (halfD / halfW)));
+      top.rotateX(-Math.PI / 2);
+      const tp = top.getAttribute('position');
+      for (let i = 0; i < tp.count; i++) tp.setY(i, dune(tp.getX(i), tp.getZ(i)));
+
+      // One wall along an edge: `along` runs the edge, `fixed` is its
+      // constant coordinate. Top row follows the dunes; bottom row is the bed
+      // bottom. Built facing +z, then turned to face outward.
+      const wall = (len: number, rotY: number, at: (u: number) => [number, number]) => {
+        const g = new THREE.PlaneGeometry(len, 1, seg, 1);
+        const p = g.getAttribute('position');
+        g.rotateY(rotY);
+        for (let i = 0; i < p.count; i++) {
+          // Recover the along-edge parameter from the pre-rotation layout.
+          const u = (i % (seg + 1)) / seg;          // 0 → 1 along the wall
+          const isTop = i <= seg;                   // PlaneGeometry: first row is y = +0.5
+          const [x, z] = at(u);
+          p.setXYZ(i, x, isTop ? dune(x, z) : -bedDepth, z);
+        }
+        return g;
+      };
+      const walls = [
+        wall(sx * 2, 0, (u) => [-sx + u * 2 * sx, sz]),                   // front, faces +z
+        wall(sx * 2, Math.PI, (u) => [sx - u * 2 * sx, -sz]),             // back, faces −z
+        wall(sz * 2, Math.PI / 2, (u) => [sx, sz - u * 2 * sz]),          // right, faces +x
+        wall(sz * 2, -Math.PI / 2, (u) => [-sx, -sz + u * 2 * sz]),       // left, faces −x
+      ];
+      const geo = mergeGeometries([top, ...walls]);
+      [top, ...walls].forEach((g) => g.dispose());
       geo.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({ map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.6, roughness: 0.95 });
       applyUnderwater(mat, { caustics: true, causticStrength: 1.9 }); // sand shows caustics most
@@ -241,8 +296,10 @@ export class EnvironmentSystem {
     {
       const tex = backgroundTexture(background, water);
       const mat = new THREE.MeshBasicMaterial({ map: tex, fog: true });
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2.06, height * 1.15), mat);
-      back.position.set(0, floorY + height * 0.52, -halfD - 0.02);
+      // Exactly the back pane's rectangle, 1 mm behind it: anything larger
+      // pokes out past the frame when the camera orbits.
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, glassH), mat);
+      back.position.set(0, glassMidY, -halfD - 0.001);
       this.group.add(back);
       this.disposables.push(mat, tex, back.geometry);
     }
@@ -284,10 +341,10 @@ export class EnvironmentSystem {
         depthWrite: false,
       });
       const panes: [number, number, [number, number, number], [number, number, number]][] = [
-        [halfW * 2, height * 1.06, [0, floorY + height * 0.53, halfD], [0, 0, 0]],           // front
-        [halfW * 2, height * 1.06, [0, floorY + height * 0.53, -halfD], [0, Math.PI, 0]],    // back
-        [halfD * 2, height * 1.06, [-halfW, floorY + height * 0.53, 0], [0, Math.PI / 2, 0]],
-        [halfD * 2, height * 1.06, [halfW, floorY + height * 0.53, 0], [0, -Math.PI / 2, 0]],
+        [halfW * 2, glassH, [0, glassMidY, halfD], [0, 0, 0]],           // front
+        [halfW * 2, glassH, [0, glassMidY, -halfD], [0, Math.PI, 0]],    // back
+        [halfD * 2, glassH, [-halfW, glassMidY, 0], [0, Math.PI / 2, 0]],
+        [halfD * 2, glassH, [halfW, glassMidY, 0], [0, -Math.PI / 2, 0]],
       ];
       for (const [w, h, p, r] of panes) {
         const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat);
@@ -298,7 +355,10 @@ export class EnvironmentSystem {
         this.disposables.push(pane.geometry);
       }
       this.disposables.push(glassMat);
-      // Silicone edges: thin dark strips at the four vertical corners + rims.
+      // Frame: square posts centered on the four vertical corners, plus a
+      // bottom and a top band. Every piece is t thick and centered on the
+      // glass plane, rims run corner-post to corner-post (2·half + t), and the
+      // bands sit flush with the glass's bottom and top edges.
       const edgeMat = new THREE.MeshStandardMaterial({ color: '#101418', roughness: 0.6 });
       const t = Math.max(0.006, halfW * 0.012);
       const mkEdge = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
@@ -307,15 +367,22 @@ export class EnvironmentSystem {
         this.group.add(e);
         this.disposables.push(e.geometry);
       };
-      const yMid = floorY + height * 0.53, hFull = height * 1.06;
       for (const [x, z] of [[-halfW, -halfD], [halfW, -halfD], [-halfW, halfD], [halfW, halfD]]) {
-        mkEdge(t, hFull, t, x, yMid, z);
+        mkEdge(t, glassH, t, x, glassMidY, z);
       }
-      for (const y of [floorY - 0.002, floorY + height * 1.06 - 0.004]) {
-        mkEdge(halfW * 2 + t, t, t, 0, y, halfD);
-        mkEdge(halfW * 2 + t, t, t, 0, y, -halfD);
-        mkEdge(t, t, halfD * 2 + t, -halfW, y, 0);
-        mkEdge(t, t, halfD * 2 + t, halfW, y, 0);
+      // Bottom band: a base trim over the lowest third of the sand bed (the
+      // rest of the sand's cut face stays visible through the glass); top
+      // band: a slim rim. Both flush with the glass edges.
+      const baseTrim = Math.max(t, bedDepth * 0.35);
+      const bands: [number, number][] = [
+        [glassBottom + baseTrim / 2, baseTrim],     // [center y, band height]
+        [glassTop - t / 2, t],
+      ];
+      for (const [y, bh] of bands) {
+        mkEdge(halfW * 2 + t, bh, t, 0, y, halfD);
+        mkEdge(halfW * 2 + t, bh, t, 0, y, -halfD);
+        mkEdge(t, bh, halfD * 2 + t, -halfW, y, 0);
+        mkEdge(t, bh, halfD * 2 + t, halfW, y, 0);
       }
       this.disposables.push(edgeMat);
       // A dark base plinth under the tank grounds the whole composition.
@@ -323,7 +390,7 @@ export class EnvironmentSystem {
         new THREE.BoxGeometry(halfW * 2 + 0.1, 0.05, halfD * 2 + 0.1),
         new THREE.MeshStandardMaterial({ color: '#0a0c10', roughness: 0.4 })
       );
-      base.position.y = floorY - 0.045;
+      base.position.y = glassBottom - 0.025; // half its 0.05 height: top meets the glass bottom
       this.group.add(base);
       this.disposables.push(base.geometry, base.material as THREE.Material);
     }
@@ -336,6 +403,7 @@ export class EnvironmentSystem {
         uIntensity: { value: 0.3 + Math.random() * 0.15 },
         uSeed: { value: Math.random() },
         uColor: { value: new THREE.Color(this.mood.rayColor) },
+        uWater: { value: new THREE.Vector4(halfW, halfD, floorY, surfaceY) },
       };
       const mat = new THREE.ShaderMaterial({
         vertexShader: rayVert, fragmentShader: rayFrag, uniforms,
