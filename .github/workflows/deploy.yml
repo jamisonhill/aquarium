@@ -1,9 +1,9 @@
 name: Build and Deploy
 
 # Builds the static site into a Docker image and pushes it to GHCR on every
-# push to main. The NAS runs Watchtower, which polls ghcr.io every 5 minutes
-# and auto-restarts the container when a new image is available — no SSH,
-# webhooks, or Portainer "Pull and redeploy" required.
+# push to main (tags: latest + sha-<commit>). Going live is a deliberate step:
+# owl-host-1 pins the image by digest, so nothing changes until the digest is
+# bumped — see DEPLOY.md.
 
 on:
   push:
@@ -54,4 +54,4 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Redeployment is handled by Watchtower on the NAS — see docker-compose.yml
+      # Going live: bump the pinned digest on owl-host-1 — see DEPLOY.md.

@@ -117,7 +117,7 @@ Everything except pricing can be done through the API (see the session notes):
   alongside the 6.9" iPhone set — generate both with
   `node scripts/store-screens.mjs --device ipad` (dist served at :4174 via
   `npx vite preview --port 4174`; Python's http.server stalls mid-run).
-- **Privacy policy URL** — https://aquarium.duski.org/privacy.html, set on the
+- **Privacy policy URL** — https://aquarium.obedworks.com/privacy.html, set on the
   app info localization. tvOS reports this separately as "Apple TV Privacy Policy".
 - **Age rating questionnaire** — all none/false for this app; it rates 4+.
 - **Content rights** — `DOES_NOT_USE_THIRD_PARTY_CONTENT` (everything is procedural).

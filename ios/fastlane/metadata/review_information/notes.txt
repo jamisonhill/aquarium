@@ -1,6 +1,6 @@
 Living Glass Aquarium — notes for review:
 
-1. FIRST-PARTY ENGINE, NOT A REPACKAGED WEBSITE. The iOS app embeds our own real-time 3D aquarium simulation engine (WebGL/Three.js, ~800KB, entirely procedural — no downloaded assets). It runs fully offline: the binary contains no networking code, loads no remote content, and functions in airplane mode. The web deployment at aquarium.duski.org is a demo of the same first-party engine, not a separate product being wrapped.
+1. FIRST-PARTY ENGINE, NOT A REPACKAGED WEBSITE. The iOS app embeds our own real-time 3D aquarium simulation engine (WebGL/Three.js, ~800KB, entirely procedural — no downloaded assets). It runs fully offline: the binary contains no networking code, loads no remote content, and functions in airplane mode. The web deployment at aquarium.obedworks.com is a demo of the same first-party engine, not a separate product being wrapped.
 
 2. NATIVE INTEGRATION: native share sheet for tank-share links and photo export, idle-timer control (screensaver use), safe-area-aware layout, and a native tvOS sibling app under this same purchase — six 4K ambient scenes pre-rendered from the same engine (tvOS has no web runtime, so scenes ship as video).
 
