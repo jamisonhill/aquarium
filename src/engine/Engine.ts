@@ -197,6 +197,7 @@ export class Engine {
     this.renderer.setSize(w, h);
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
+    this.rig.refit(); // portrait ↔ landscape changes the default framing
     this.rebuildComposer(w, h);
   };
 

@@ -58,16 +58,56 @@ export class CameraRig {
     this.dom.removeEventListener('touchmove', this.onTouchMove);
   }
 
+  // The last framed tank, so a resize (phone rotation) can re-fit it.
+  private framed: { halfW: number; height: number } | null = null;
+  private fittedAspect = 0; // aspect the current default distance was fit for
+
   // Frame a (new) tank: pull back proportionally to its width.
   frameTank(halfW: number, height: number, midY: number): void {
+    this.framed = { halfW, height };
+    this.fittedAspect = this.camera.aspect;
     this.tLookAt.set(0, midY, 0);
     this.lookAt.copy(this.tLookAt);
-    this.tRadius = Math.max(0.5, halfW * 2.6);
+    this.tRadius = this.defaultRadius();
     this.radius = this.tRadius * 1.05;
     this.minR = Math.max(0.18, halfW * 0.5);
     this.maxR = halfW * 6 + 1;
     this.tTheta = this.theta = 0;
     this.tPhi = this.phi = Math.PI / 2.14;
+  }
+
+  /**
+   * Default viewing distance for the framed tank at the current aspect.
+   * Landscape: the original width-based pull-back. Portrait (a phone held
+   * upright): a tank is wide and short, so fitting its width leaves it a thin
+   * band in a mostly black screen (~30% of the height). Move in until it
+   * fills ~45% of the height, while keeping at least ~35% of its width in
+   * view at the tank's center plane, and never farther than landscape.
+   */
+  private defaultRadius(): number {
+    if (!this.framed) return this.tRadius;
+    const { halfW, height } = this.framed;
+    const landscape = Math.max(0.5, halfW * 2.6);
+    const aspect = this.camera.aspect;
+    if (aspect >= 1) return landscape;
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const heightFit = (height * 0.5) / (0.45 * tan);
+    const widthFloor = (0.35 * halfW) / (tan * aspect);
+    return Math.min(landscape, Math.max(heightFit, widthFloor));
+  }
+
+  /** Re-fit the default distance after the viewport's aspect changes
+   *  (rotation). Only when the change is large, so ordinary window resizes
+   *  don't undo the user's own zoom. Orbit angles are left alone. */
+  refit(): void {
+    // Same aspect (e.g. a quality-tier change re-ran the resize path): keep
+    // whatever zoom the user chose.
+    if (Math.abs(this.camera.aspect - this.fittedAspect) < 0.01) return;
+    this.fittedAspect = this.camera.aspect;
+    const r = this.defaultRadius();
+    if (Math.abs(r - this.tRadius) / this.tRadius > 0.12 && this.mode !== 'follow') {
+      this.tRadius = THREE.MathUtils.clamp(r, this.minR, this.maxR);
+    }
   }
 
   setMode(mode: CameraMode): void {
