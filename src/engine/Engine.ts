@@ -7,6 +7,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import type { QualityTier, TankConfig } from '../types';
@@ -20,6 +22,66 @@ import { EnvironmentSystem, type TankDimsWorld } from './Environment';
 import { DecorSystem } from './Decor';
 import { FloraSystem } from './Flora';
 import { FishSystem, type SimEnv } from './FishSystem';
+
+// Final color grade, applied in display space after tone mapping. The raw
+// render read as washed-out blue-gray: everything sat in the middle of the
+// tonal range. This restores a real black point and some punch:
+//  • lift/gain: pull the shadows down and stretch the range back out
+//  • an S-curve on luminance for midtone contrast
+//  • a little saturation back (water fog desaturates everything)
+//  • a soft vignette, the way a tank reads framed by its dark room
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uLift: { value: 0.035 },
+    uGain: { value: 1.06 },
+    uContrast: { value: 0.22 },
+    uSaturation: { value: 1.14 },
+    uVignette: { value: 0.32 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uLift, uGain, uContrast, uSaturation, uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec4 src = texture2D(tDiffuse, vUv);
+      vec3 c = clamp((src.rgb - uLift) / (1.0 - uLift) * uGain, 0.0, 1.0);
+      // Luminance S-curve: smoothstep blended in by uContrast.
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float ls = mix(l, l * l * (3.0 - 2.0 * l), uContrast);
+      c *= ls / max(l, 1e-4);
+      c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), src.a);
+    }
+  `,
+};
+
+// Guard for the HDR chain: replaces NaN/Inf with black and clamps extreme
+// highlights before bloom. A single non-finite pixel (a tiny clearcoated eye
+// catching the sun can overflow half-float, and the MSAA resolve averages it
+// into neighbors) gets smeared by the bloom blur into a big black rectangle.
+const SanitizeShader = {
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0);
+      gl_FragColor = vec4(clamp(c.rgb, 0.0, 16.0), c.a);
+    }
+  `,
+};
 
 export interface EngineCallbacks {
   onFishPicked?: (key: string | null) => void;
@@ -66,8 +128,13 @@ export class Engine {
       antialias: true,
       powerPreference: 'high-performance',
     });
+    // Soft-edged shadow map; only rendered on tiers with quality.shadows.
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    // Exposure + ambient were set high when everything was flat-shaded; with
+    // shaped materials that just washed the tank out. Less ambient fill lets
+    // the overhead sun model forms (lit tops, darker undersides).
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none;';
@@ -76,6 +143,7 @@ export class Engine {
     // materials something real to reflect without shipping an HDRI file.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.06).texture;
+    this.scene.environmentIntensity = 0.55; // reflections, not a second sun
     pmrem.dispose();
     this.scene.background = new THREE.Color('#04141f');
 
@@ -134,17 +202,68 @@ export class Engine {
 
   private rebuildComposer(w: number, h: number): void {
     this.composer?.dispose();
-    if (this.quality.bloom) {
-      this.composer = new EffectComposer(this.renderer);
-      this.composer.addPass(new RenderPass(this.scene, this.rig.camera));
+    this.composer = null;
+    this.bloomPass = null;
+    const q = this.quality;
+    this.renderer.shadowMap.enabled = q.shadows;
+    if (!(q.bloom || q.ao || q.grade)) return; // low tier: direct render
+
+    // HDR target. Multisampled only on low-density tiers: the composer
+    // otherwise renders without MSAA, and at a 1.25 pixel ratio edges would
+    // turn jagged once post is on. At 1.75–2× the density itself hides the
+    // aliasing, and 4× MSAA on a 4K half-float target cost ~22 fps (measured,
+    // Reef Lagoon at 1920×1080 @2×: 60 → 32 fps with it, 60 without).
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: q.antialias && q.pixelRatioCap < 1.5 ? 4 : 0,
+    });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.rig.camera));
+
+    if (q.ao) {
+      // Ambient occlusion: darkens creases where rock meets sand, under
+      // leaves, between coral branches — the contact cue that grounds
+      // everything in the scene instead of floating on it.
+      const ao = new GTAOPass(this.scene, this.rig.camera, w, h);
+      ao.blendIntensity = 0.85;
+      ao.updateGtaoMaterial({ radius: 0.06, distanceExponent: 1.5, thickness: 0.06, scale: 1.0 });
+      // GTAO renders the scene's normals/depth with an override material. It
+      // already skips points (snow, bubbles); also skip transparent surfaces
+      // (glass, water surface, god rays, fins), or AO would land on the glass.
+      const baseOverride = ao.overrideVisibility.bind(ao);
+      ao.overrideVisibility = () => {
+        baseOverride();
+        this.scene.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+          const first = Array.isArray(m) ? m[0] : m;
+          if (first?.transparent) o.visible = false;
+        });
+      };
+      this.composer.addPass(ao);
+    }
+    // Always first after the scene (and AO): cheap, and every later pass
+    // (bloom's blur above all) would otherwise spread a non-finite pixel.
+    this.composer.addPass(new ShaderPass(SanitizeShader));
+    if (q.bloom) {
       this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.6, 0.82);
       this.composer.addPass(this.bloomPass);
-      this.composer.addPass(new OutputPass());
-      this.composer.setSize(w, h);
-    } else {
-      this.composer = null;
-      this.bloomPass = null;
     }
+    this.composer.addPass(new OutputPass());
+    if (q.grade) this.composer.addPass(new ShaderPass(GradeShader));
+    this.composer.setSize(w, h);
+  }
+
+  // Shadow casting/receiving per subsystem. Swaying flora and swimming fish
+  // only CAST: their shadow-map pass doesn't run the vertex animation, so
+  // letting them receive would make them self-shadow out of step.
+  private applyShadowFlags(): void {
+    const set = (root: THREE.Object3D, cast: boolean, receive: boolean) =>
+      root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) { o.castShadow = cast; o.receiveShadow = receive; }
+      });
+    set(this.decor.group, true, true);
+    set(this.flora.group, true, false);
+    set(this.fish.group, true, false);
   }
 
   setQuality(tier: QualityTier | 'auto'): void {
@@ -237,6 +356,7 @@ export class Engine {
       this.lastFishKey = fishKey;
       this.fish.rebuild(config.fish, this.simEnv, this.quality.maxFish);
     }
+    this.applyShadowFlags();
   }
 
   // Drop food at screen coordinates (raycast onto the water surface plane).

@@ -26,10 +26,10 @@ interface MoodDef {
 }
 
 const MOODS: Record<LightingMood, MoodDef> = {
-  daylight:   { sun: '#fff2dc', sunNight: '#5f7fb8', sunIntensity: 2.6, hemi: '#a8d4e8', hemiIntensity: 0.55, fog: { fw: '#173f43', sw: '#0e3a55' }, fogDensity: 1.0, caustic: 1.0, rayColor: '#cfe8ff' },
-  warm:       { sun: '#ffd9a8', sunNight: '#5f7fb8', sunIntensity: 2.3, hemi: '#e0c8a0', hemiIntensity: 0.5, fog: { fw: '#2a3a2c', sw: '#1a3a48' }, fogDensity: 1.05, caustic: 0.9, rayColor: '#ffe8c0' },
-  actinic:    { sun: '#9cc4ff', sunNight: '#4a66a8', sunIntensity: 2.4, hemi: '#6a9ae0', hemiIntensity: 0.6, fog: { fw: '#0e3050', sw: '#0a2c50' }, fogDensity: 0.95, caustic: 0.85, rayColor: '#a8ccff' },
-  blackwater: { sun: '#f0bf78', sunNight: '#54689a', sunIntensity: 1.7, hemi: '#8a7a50', hemiIntensity: 0.35, fog: { fw: '#2e2410', sw: '#1a3040' }, fogDensity: 1.7, caustic: 0.55, rayColor: '#e8c890' },
+  daylight:   { sun: '#fff2dc', sunNight: '#5f7fb8', sunIntensity: 2.6, hemi: '#a8d4e8', hemiIntensity: 0.32, fog: { fw: '#173f43', sw: '#0e3a55' }, fogDensity: 1.0, caustic: 1.0, rayColor: '#cfe8ff' },
+  warm:       { sun: '#ffd9a8', sunNight: '#5f7fb8', sunIntensity: 2.3, hemi: '#e0c8a0', hemiIntensity: 0.3, fog: { fw: '#2a3a2c', sw: '#1a3a48' }, fogDensity: 1.05, caustic: 0.9, rayColor: '#ffe8c0' },
+  actinic:    { sun: '#9cc4ff', sunNight: '#4a66a8', sunIntensity: 2.4, hemi: '#6a9ae0', hemiIntensity: 0.36, fog: { fw: '#0e3050', sw: '#0a2c50' }, fogDensity: 0.95, caustic: 0.85, rayColor: '#a8ccff' },
+  blackwater: { sun: '#f0bf78', sunNight: '#54689a', sunIntensity: 1.7, hemi: '#8a7a50', hemiIntensity: 0.22, fog: { fw: '#2e2410', sw: '#1a3040' }, fogDensity: 1.7, caustic: 0.55, rayColor: '#e8c890' },
 };
 
 // ── Water surface (seen mostly from below/side): animated procedural waves ──
@@ -191,6 +191,25 @@ export class EnvironmentSystem {
     const { halfW, halfD, height, floorY, surfaceY } = dims;
     this.fill.position.set(0, surfaceY + 0.3, halfD * 2);
 
+    // — Sun shadow frustum, fitted tightly around the tank so the shadow map's
+    //   texels are spent on the tank (soft contact shadows under rocks, wood
+    //   and fish) rather than empty room. Enabled per quality tier by Engine.
+    {
+      const center = new THREE.Vector3(0, floorY + height * 0.5, 0);
+      this.sun.target.position.copy(center);
+      this.sun.position.copy(center).add(new THREE.Vector3(0.4, 2.5, 0.6).normalize().multiplyScalar(height * 2 + 1));
+      const cam = this.sun.shadow.camera as THREE.OrthographicCamera;
+      const r = Math.hypot(halfW, halfD, height * 0.5) * 1.05;
+      cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
+      cam.near = 0.05; cam.far = height * 4 + 3;
+      cam.updateProjectionMatrix();
+      this.sun.shadow.mapSize.set(2048, 2048);
+      this.sun.shadow.bias = -0.0004;
+      this.sun.shadow.normalBias = 0.002;
+      this.sun.shadow.radius = 3; // PCF softness
+      this.scene.add(this.sun.target);
+    }
+
     // — Fog density scales inversely with tank size so a nano tank isn't a
     //   green void and a 6-foot tank still gets real depth attenuation.
     //   Kept subtle: you should see the sand crisply through the front glass,
@@ -213,6 +232,7 @@ export class EnvironmentSystem {
       applyUnderwater(mat, { caustics: true, causticStrength: 1.9 }); // sand shows caustics most
       const floor = new THREE.Mesh(geo, mat);
       floor.position.y = floorY;
+      floor.receiveShadow = true; // only matters when the tier enables shadows
       this.group.add(floor);
       this.disposables.push(geo, mat, tex.map, tex.bumpMap);
     }
@@ -411,7 +431,7 @@ export class EnvironmentSystem {
     this.sun.intensity = THREE.MathUtils.lerp(0.18, m.sunIntensity, dayFactor);
     this.hemi.color.set(m.hemi);
     this.hemi.intensity = THREE.MathUtils.lerp(0.06, m.hemiIntensity, dayFactor);
-    this.fill.intensity = THREE.MathUtils.lerp(0.06, 0.35, dayFactor);
+    this.fill.intensity = THREE.MathUtils.lerp(0.06, 0.25, dayFactor);
 
     // Caustics dim at night; water color darkens.
     SharedUniforms.uCausticIntensity.value = m.caustic * THREE.MathUtils.lerp(0.12, 1, dayFactor);

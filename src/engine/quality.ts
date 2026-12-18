@@ -15,13 +15,16 @@ export interface QualitySettings {
   maxFish: number;        // hard cap on total simulated fish
   causticStrength: number;
   antialias: boolean;
+  shadows: boolean;       // sun shadow map (decor/flora/fish onto sand and rock)
+  ao: boolean;            // screen-space ambient occlusion (GTAO)
+  grade: boolean;         // color-grading pass (contrast/saturation/vignette)
 }
 
 export const QUALITY: Record<QualityTier, QualitySettings> = {
-  low:    { tier: 'low',    pixelRatioCap: 1,    bloom: false, godRayCount: 0,  snowCount: 120,  bubbleCount: 40,  maxFish: 60,  causticStrength: 0.8, antialias: false },
-  medium: { tier: 'medium', pixelRatioCap: 1.25, bloom: false, godRayCount: 5,  snowCount: 300,  bubbleCount: 80,  maxFish: 120, causticStrength: 1.0, antialias: true },
-  high:   { tier: 'high',   pixelRatioCap: 1.75, bloom: true,  godRayCount: 9,  snowCount: 700,  bubbleCount: 140, maxFish: 220, causticStrength: 1.0, antialias: true },
-  ultra:  { tier: 'ultra',  pixelRatioCap: 2,    bloom: true,  godRayCount: 14, snowCount: 1400, bubbleCount: 220, maxFish: 400, causticStrength: 1.1, antialias: true },
+  low:    { tier: 'low',    pixelRatioCap: 1,    bloom: false, godRayCount: 0,  snowCount: 120,  bubbleCount: 40,  maxFish: 60,  causticStrength: 0.8, antialias: false, shadows: false, ao: false, grade: false },
+  medium: { tier: 'medium', pixelRatioCap: 1.25, bloom: false, godRayCount: 5,  snowCount: 300,  bubbleCount: 80,  maxFish: 120, causticStrength: 1.0, antialias: true, shadows: false, ao: false, grade: true },
+  high:   { tier: 'high',   pixelRatioCap: 1.75, bloom: true,  godRayCount: 9,  snowCount: 700,  bubbleCount: 140, maxFish: 220, causticStrength: 1.0, antialias: true, shadows: true, ao: true, grade: true },
+  ultra:  { tier: 'ultra',  pixelRatioCap: 2,    bloom: true,  godRayCount: 14, snowCount: 1400, bubbleCount: 220, maxFish: 400, causticStrength: 1.1, antialias: true, shadows: true, ao: true, grade: true },
 };
 
 export function detectQuality(renderer?: { getContext(): WebGLRenderingContext | WebGL2RenderingContext }): QualityTier {
