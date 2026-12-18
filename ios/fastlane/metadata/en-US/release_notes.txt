@@ -4,6 +4,4 @@ Fish have been rebuilt with smoother bodies, real glossy eyes, and translucent f
 
 Rocks are now detailed natural stone, corals have rounded living forms, and plants are shaded from root to tip. Lighting was reworked to give the water real depth: richer color, soft shadows beneath rocks and fish, and gentle shading where things meet the sand.
 
-On iPhone, the tank now fills more of the screen when you hold your phone upright.
-
 Fish behave exactly as before. Schooling, feeding, and resting are unchanged.

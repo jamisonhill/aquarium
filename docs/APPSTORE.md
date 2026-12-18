@@ -108,6 +108,14 @@ Also: `deliver` uploads each screenshot **twice** — check for duplicates in AS
 after a run and delete the extras. Re-running `deliver` adds more rather than
 replacing, so the metadata-only lanes pass `skip_screenshots: true`.
 
+A **new version inherits the previous version's screenshots**, and a set holds
+at most **10**. For 1.1.0 the iOS sets got 5 new + 5 stale (no double upload),
+but the tvOS set filled with 6 stale + 4 new and deliver silently skipped the
+last two. After every release, audit each set by MD5 against the local files
+(`sourceFileChecksum` on each `appScreenshot`), delete everything that doesn't
+match or is a repeat, and upload any missing file through the API (reserve →
+PUT the upload operations → PATCH `uploaded: true` with the checksum).
+
 ## Submission prerequisites ASC won't let you skip
 
 Beyond metadata and a build, ASC blocks "Add for Review" until these are set.
