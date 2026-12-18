@@ -143,4 +143,5 @@ WebGPU is deferred (possible Phase 10).
 - [ ] Both platforms through App Review
 - [x] Veined plant leaves + weathered driftwood (2026-12-17, web only so far;
       ships to the apps in the next update)
-- Follow-up noticed: toolbar uses emoji icons
+- [x] SF Symbols-style SVG icons replace every emoji (2026-12-17, web only so
+      far)
