@@ -115,11 +115,29 @@ bad: black boxes crept over the tank and the one-minute wrap ghosted.
       CREATE, so the raw API can no longer submit; deliver handles the newer
       reviewSubmissions flow.
 
-## <- PAUSED HERE (2026-07-25) — both platforms awaiting App Review.
-tvOS 1.0.1 (fixed loops) and iOS 1.0.0 are both WAITING_FOR_REVIEW. Nothing is
-blocked on us. **Do not run the ios lane** — see RESUME.md. Phase 9 is next.
+## Release status (checked 2026-12-17)
+iOS 1.0.0 and tvOS 1.0.1 are both READY_FOR_SALE. One review (5★, US,
+2026-11-08): loves the simulation, calls the graphics "noticeably dated",
+would pay for better visuals; asked for octopuses.
 
-## Phase 9: WebGPU/TSL renderer migration [PLANNED — after submission]
-Plan approved: three ≥r178, single TSL codebase, WebGPURenderer with WebGL2
-backend fallback, phased behind ?renderer= flag (1A version bump → 1B TSL parts
-→ 1C parity flip). Details in the session plan + docs/APPSTORE.md notes.
+## Phase 9: Visual fidelity pass on WebGL2 [WEB DONE 2026-12-17 — not yet shipped to iOS/tvOS]
+Re-scoped from the WebGPU/TSL migration: that plan ended at visual parity by
+design, while the "dated" look was art and lighting, all fixable on WebGL2.
+WebGPU is deferred (possible Phase 10).
+- [x] `npm run check:behavior` — seeded, sim-only regression check (6 presets,
+      600 frames, feed at 200); FishSystem.ts untouched throughout
+- [x] Fish: 48×24 bodies, 3D glossy eyes, rayed grid fins, physical skin
+      (iridescence, clearcoat, scale bump)
+- [x] Scenery: smooth detailed rocks (triplanar stone), lathe-turned corals,
+      shaded plants
+- [x] Lighting: shadows + GTAO (high/ultra), color grade (medium+), less flat
+      ambient; NaN sanitize before bloom; MSAA only below 1.5× DPR (60 fps)
+- [x] Portrait framing: tank fills ~64% of a phone screen (was ~45%)
+- [x] iOS simulator (WKWebView) renders correctly
+- [ ] Look at it on a real iPhone + check the medium-tier frame rate there
+- [ ] Ship: bump version, regenerate store screenshots (iPhone + iPad),
+      reword release_notes.txt for iOS, `fastlane ios release`
+- [ ] tvOS: re-render the six loops (`scripts/capture-all.mjs`, ~3.2h) and
+      ship tvOS too
+- Follow-ups noticed: plant leaves still flat (no texture), driftwood reads as
+  a gray tube, toolbar uses emoji icons
