@@ -13,9 +13,9 @@
 ## Next actions
 1. Watch App Review on both platforms; if rejected, Resolution Center → fix →
    bump `CURRENT_PROJECT_VERSION` → lane → audit screenshots → submit lane.
-2. Leaves + driftwood and the SF Symbols-style icons are committed (not
-   deployed to owl-host-1, not in the apps). Ship as 1.1.1 once 1.1.0 clears
-   review.
+2. Leaves + driftwood, SF Symbols-style icons and the tank-shell fit fix are
+   committed (not deployed to owl-host-1, not in the apps). Ship as 1.1.1
+   once 1.1.0 clears review (tvOS loops need a re-render for the shell fix).
 
 ## Release keys
 Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
