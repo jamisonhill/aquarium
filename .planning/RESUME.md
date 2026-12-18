@@ -1,22 +1,21 @@
 # Resume: Living Glass Aquarium
 
-**Paused:** 2026-12-17. Shipping 1.1.0 (Phase 9 visual overhaul).
+**Paused:** 2026-12-17. 1.1.0 (Phase 9 visual overhaul) submitted on iOS + tvOS.
 
 ## Status
 - Web: live at **https://aquarium.obedworks.com** on owl-host-1 (digest-pinned,
   sha-29ff5f1). aquarium.duski.org is retired. Deploy steps: DEPLOY.md.
-- iOS 1.1.0 (4): **WAITING_FOR_REVIEW** (submitted 2026-12-17).
-- tvOS 1.1.0: six loops rendered into `build/tvos-loops-1.1.0/` (last one may
-  still be finishing). Not yet verified or shipped.
+- iOS 1.1.0 (4) and tvOS 1.1.0 (4): both **WAITING_FOR_REVIEW**
+  (submitted 2026-12-17, automatic release on approval).
+- tvOS 1.0.1 loops backed up in `build/tvos-loops-1.0.1-backup/` (gitignored).
 - Fish behavior: `npm run check:behavior` (dist served at :4174).
 
 ## Next actions
-1. tvOS: verify each loop (seam + flat drift trend), copy into
-   `ios/LivingGlassTV/Videos/`, remove the iPhone-only line from
-   `release_notes.txt`, regenerate the six tvOS screenshots from the loops,
-   `fastlane tvos release`, dedupe via the ASC API, `fastlane tvos submit`.
-2. Watch App Review for iOS 1.1.0.
-3. Follow-ups in PROGRESS.md (flat plant leaves, gray driftwood).
+1. Watch App Review on both platforms; if rejected, Resolution Center → fix →
+   bump `CURRENT_PROJECT_VERSION` → lane → audit screenshots → submit lane.
+2. Open question for Jamison: App Review contact email is still
+   jhill@mercyhillchurch.com (`review_information/email_address.txt`).
+3. Follow-ups in PROGRESS.md (flat plant leaves, gray driftwood, emoji toolbar).
 
 ## Release keys
 Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in

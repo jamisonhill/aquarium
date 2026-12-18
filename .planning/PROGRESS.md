@@ -134,10 +134,12 @@ WebGPU is deferred (possible Phase 10).
       ambient; NaN sanitize before bloom; MSAA only below 1.5× DPR (60 fps)
 - [x] Portrait framing: tank fills ~64% of a phone screen (was ~45%)
 - [x] iOS simulator (WKWebView) renders correctly
-- [ ] Look at it on a real iPhone + check the medium-tier frame rate there
-- [ ] Ship: bump version, regenerate store screenshots (iPhone + iPad),
-      reword release_notes.txt for iOS, `fastlane ios release`
-- [ ] tvOS: re-render the six loops (`scripts/capture-all.mjs`, ~3.2h) and
-      ship tvOS too
+- [x] Real iPhone 15 Pro check: frame rate great at Ultra (Jamison)
+- [x] Web live at aquarium.obedworks.com (owl-host-1); duski.org retired
+- [x] iOS 1.1.0 (4) submitted 2026-12-17: new screenshots, notes, obedworks
+      URLs, answered Apple's new age-rating questions
+- [x] tvOS 1.1.0 (4) submitted 2026-12-17: six loops re-rendered and checked
+      (seams 1.0–2.7, drift flat), six new screenshots
+- [ ] Both platforms through App Review
 - Follow-ups noticed: plant leaves still flat (no texture), driftwood reads as
   a gray tube, toolbar uses emoji icons
