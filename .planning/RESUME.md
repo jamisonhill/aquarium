@@ -1,42 +1,25 @@
-# Resume: Living Glass Aquarium
+# Resume — Living Glass Aquarium
 
-**Paused:** 2026-12-18. 1.1.0 (5) submitted on iOS + tvOS; it replaced the
-pulled build-4 submissions and matches the website exactly.
+**Paused:** 2026-12-18 · **Reason:** 1.1.0 (5) waiting on App Review
+**Phase/Task:** Phase 9 — waiting for Apple to review iOS + tvOS 1.1.0 (5)
+**Tree:** clean (ignore tsconfig.tsbuildinfo) · **Last commit:** f2c53cb release(tvos): 1.1.0 (5) — re-rendered loops, new screenshots, tvOS-only notes
 
-## Status
-- Web: live at **https://aquarium.obedworks.com** on owl-host-1 (digest-pinned,
-  sha-95b434e). Deploy steps: DEPLOY.md.
-- iOS 1.1.0 (5) and tvOS 1.1.0 (5): both **WAITING_FOR_REVIEW**
-  (submitted 2026-12-18, automatic release on approval). Build 4 was canceled.
-- tvOS loops: build-5 set in `build/tvos-loops-1.1.0-b5/` (also in
-  LivingGlassTV/Videos); build-4 set in `build/tvos-loops-1.1.0/`; 1.0.1 set
-  in `build/tvos-loops-1.0.1-backup/` (all gitignored).
-- Fish behavior: `npm run check:behavior` (dist served at :4174).
+## State
+- Web live at https://aquarium.obedworks.com (owl-host-1, sha-95b434e); deploy: DEPLOY.md.
+- iOS 1.1.0 (5) and tvOS 1.1.0 (5): WAITING_FOR_REVIEW, auto-release on approval.
+  Builds match the website exactly; build-4 submissions were canceled.
+- tvOS loops: `build/tvos-loops-1.1.0-b5/` (also in LivingGlassTV/Videos, gitignored).
+- No open feedback reports.
 
-## Next actions
-1. Watch App Review on both platforms; if rejected, Resolution Center → fix →
-   bump `CURRENT_PROJECT_VERSION` → lane → audit screenshots → submit lane.
-
-## Release keys
-Use the team **Admin** ASC key (docs/APPSTORE.md → Release). Ids are in
-`~/.appstoreconnect/*-config.json` and OneVault; never commit them.
+## Next action
+1. Check ASC status. If rejected: Resolution Center → fix → bump
+   `CURRENT_PROJECT_VERSION` in ios/project.yml → lane → audit screenshots → submit lane.
+2. Once live, check the review page for new reviews.
 
 ## Gotchas
-- `MARKETING_VERSION` is shared by iOS and tvOS. tvOS "What's New" comes from
-  `ios/fastlane/release_notes_tvos.txt` (no iPhone-controls paragraph).
-- capture-all can lose its headless browser mid-run; re-run only the failed
-  scenes with `scripts/capture-scene.mjs <slug> --secs 70 --fps 30 --out …`.
-- Decor/flora placement shares `Math.random` with three.js UUIDs and texture
-  painting. Inside `DecorSystem.rebuild` / `FloraSystem.rebuild`, don't add
-  `Math.random` calls or create extra three.js objects; use a local seeded RNG
-  and module-level templates.
-- 4× MSAA on a 4K half-float target costs ~22 fps; only used below 1.5× DPR.
-- `LivingGlassUITests` has no deploymentTarget (defaults to SDK 27.3), so
-  `xcodebuild test` fails on the 26.5 simulator. Build + run the app instead.
-- Release commands and deliver quirks: `docs/APPSTORE.md`.
-
-## Invariants
-Vite `base: './'`, zero runtime network except a user-tapped Send Feedback
-(loads feedback.obedworks.com on demand only), all-procedural assets; the
-`__NATIVE_IOS__` / `__AQUARIUM_READY__` / `#capture=` seams; tvOS videos are
-gitignored.
+- Use the team Admin ASC key (docs/APPSTORE.md); never commit key/issuer ids (public repo).
+- tvOS "What's New" comes from `ios/fastlane/release_notes_tvos.txt`; iOS from metadata.
+- deliver duplicates screenshots and sets cap at 10: dedupe by MD5 afterward.
+- capture-all can lose its headless browser; re-run failed scenes with
+  `scripts/capture-scene.mjs <slug> --secs 70 --fps 30 --out <dir>`.
+- Don't add `Math.random` calls or three.js objects inside Decor/Flora rebuild.
